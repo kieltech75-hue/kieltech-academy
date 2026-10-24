@@ -197,7 +197,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
             >
               <ClipboardCheck aria-hidden="true" className="h-4 w-4" />
-              <span>Admin</span>
+              <span>{profile.role === 'owner' ? 'CEO & Founder' : 'Admin'}</span>
             </button>
           )}
 
