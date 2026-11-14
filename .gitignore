@@ -1,7 +1,9 @@
 node_modules/
+public/assessment-vad/
 build/
 dist/
 dist-server/
+.server-models/
 functions/lib/
 .firebase/
 coverage/

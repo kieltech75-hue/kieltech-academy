@@ -15,6 +15,21 @@
   }
 }
 
+@media print {
+  body.printing-course-certificate #root > div > *:not(#course-completion-certificate) {
+    display: none !important;
+  }
+
+  body.printing-course-certificate #course-completion-certificate {
+    position: static !important;
+    display: flex !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+}
+
 /* Custom subtle dark scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

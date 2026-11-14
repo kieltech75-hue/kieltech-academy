@@ -12,7 +12,7 @@ import {
   ChevronDown, 
   FileText,
   Home,
-  ClipboardCheck,
+  Mail,
 } from 'lucide-react';
 import { KielTechLogo } from './KielTechLogo';
 import { useAuth } from '../context/AuthContext';
@@ -26,16 +26,17 @@ interface NavbarProps {
   categoryName?: string;
   completedStagesCount: number;
   totalStages: number;
-  hasGraduated?: boolean;
+  isCourseCompleted?: boolean;
+  isIssuingCertificate?: boolean;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   isSidebarOpen?: boolean;
   onToggleSidebar?: () => void;
   onOpenMobileSidebar?: () => void;
   onSwitchTrack?: () => void;
-  onOpenDiploma?: () => void;
+  onOpenCertificate?: () => void;
   onOpenResults?: () => void;
-  onToggleAdminPage?: () => void;
+  onOpenRoleDashboard?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -47,16 +48,17 @@ export const Navbar: React.FC<NavbarProps> = ({
   categoryName,
   completedStagesCount,
   totalStages,
-  hasGraduated,
+  isCourseCompleted,
+  isIssuingCertificate = false,
   theme,
   onToggleTheme,
   isSidebarOpen = true,
   onToggleSidebar,
   onOpenMobileSidebar,
   onSwitchTrack,
-  onOpenDiploma,
+  onOpenCertificate,
   onOpenResults,
-  onToggleAdminPage,
+  onOpenRoleDashboard,
 }) => {
   const handleToggle = onToggleSidebar || onOpenMobileSidebar;
   const { user, profile, signOut, setAuthModalOpen } = useAuth();
@@ -66,9 +68,18 @@ export const Navbar: React.FC<NavbarProps> = ({
       ? 'Admin'
       : profile?.role === 'faculty'
         ? 'Faculty'
-        : 'Student';
+        : profile?.assignedVacancy
+          ? 'Worker'
+          : 'Student';
+  const canOpenRoleAccess = profile?.role === 'admin' || profile?.role === 'owner' || !!profile?.assignedVacancy;
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [photoLoadFailed, setPhotoLoadFailed] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const profilePhotoURL = user?.photoURL || profile?.photoURL;
+
+  useEffect(() => {
+    setPhotoLoadFailed(false);
+  }, [profilePhotoURL]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -84,21 +95,21 @@ export const Navbar: React.FC<NavbarProps> = ({
     <header className="sticky top-0 z-30 w-full border-b border-slate-800 bg-slate-950/95 backdrop-blur-md">
       <div className="w-full max-w-[1536px] mx-auto flex min-h-[5.25rem] py-3 items-center justify-between px-4 sm:px-8 gap-4 sm:gap-8">
         <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-          {/* Sidebar Toggle (Only show if not on home page, or always available) */}
+          {/* Navigation sidebar toggle */}
           {activeView !== 'home' && handleToggle && (
             <button
               onClick={handleToggle}
-              className={`p-2.5 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800 transition-colors border border-slate-700/60 shadow-xs cursor-pointer flex items-center justify-center shrink-0 ${
+              className={`flex shrink-0 cursor-pointer items-center justify-center rounded-xl border border-slate-700/60 p-2.5 text-slate-300 shadow-xs transition-colors hover:bg-slate-800 hover:text-white ${
                 isSidebarOpen ? 'bg-slate-900/80 text-amber-300 border-amber-500/30' : 'bg-slate-950/60'
               }`}
-              title={isSidebarOpen ? "Collapse curriculum sidebar (laptop & mobile)" : "Expand curriculum sidebar (laptop & mobile)"}
-              aria-label={isSidebarOpen ? "Collapse Navigation Sidebar" : "Expand Navigation Sidebar"}
+              title={isSidebarOpen ? 'Close navigation sidebar' : 'Open navigation sidebar'}
+              aria-label={isSidebarOpen ? 'Close navigation sidebar' : 'Open navigation sidebar'}
               aria-expanded={isSidebarOpen}
             >
               {isSidebarOpen ? (
-                <PanelLeftClose className="h-5 w-5" />
+                <PanelLeftClose aria-hidden="true" className="h-5 w-5" />
               ) : (
-                <PanelLeft className="h-5 w-5" />
+                <PanelLeft aria-hidden="true" className="h-5 w-5" />
               )}
             </button>
           )}
@@ -140,14 +151,14 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Right side: Active Course Badge + Theme Toggle + Auth + Progress */}
         <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
-          {/* Official Diploma Button */}
-          {hasGraduated && onOpenDiploma && (
+          {isCourseCompleted && onOpenCertificate && (
             <button
-              onClick={onOpenDiploma}
-              className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-xl border border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs font-bold transition-all shadow-sm cursor-pointer animate-pulse"
+              disabled={isIssuingCertificate}
+              onClick={() => void onOpenCertificate()}
+              className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-xl border border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs font-bold transition-all shadow-sm cursor-pointer disabled:cursor-wait disabled:opacity-60"
             >
               <Award className="h-4 w-4" />
-              <span>Official Diploma</span>
+              <span>{isIssuingCertificate ? 'Verifying…' : 'Course certificate'}</span>
             </button>
           )}
 
@@ -177,30 +188,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          {(profile?.role === 'admin' || profile?.role === 'owner') && onToggleAdminPage && (
-            <button
-              aria-current={activeView === 'curriculum-review' || activeView === 'admin' || activeView === 'owner-management' ? 'page' : undefined}
-              aria-label={activeView === 'curriculum-review' || activeView === 'admin' || activeView === 'owner-management'
-                ? 'Close admin page'
-                : 'Open admin dashboard'}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors sm:px-3 ${
-                activeView === 'curriculum-review'
-                  || activeView === 'admin'
-                  || activeView === 'owner-management'
-                  ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
-                  : 'border-amber-500/40 bg-slate-900/90 text-amber-300 hover:border-amber-400/70 hover:bg-amber-500/10'
-              }`}
-              onClick={onToggleAdminPage}
-              title={activeView === 'curriculum-review' || activeView === 'admin' || activeView === 'owner-management'
-                ? 'Close admin page'
-                : 'Open admin dashboard'}
-              type="button"
-            >
-              <ClipboardCheck aria-hidden="true" className="h-4 w-4" />
-              <span>{profile.role === 'owner' ? 'CEO & Founder' : 'Admin'}</span>
-            </button>
-          )}
-
           {/* Global Theme Toggle Button (Icon only) */}
           <button
             onClick={onToggleTheme}
@@ -215,6 +202,20 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </button>
 
+          {user && (
+            <button
+              aria-label={canOpenRoleAccess ? `Open ${roleLabel} dashboard` : `Account role: ${roleLabel}`}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-amber-500/40 bg-slate-900/90 px-2.5 py-2 text-[11px] font-bold text-amber-300 transition-colors hover:border-amber-400/70 hover:bg-amber-500/10 sm:px-3 sm:text-xs"
+              onClick={() => {
+                if (canOpenRoleAccess) onOpenRoleDashboard?.();
+              }}
+              title={canOpenRoleAccess ? `Open ${roleLabel} dashboard` : `Account role: ${roleLabel}`}
+              type="button"
+            >
+              <span>{roleLabel}</span>
+            </button>
+          )}
+
           {/* Authentication Badge / Sign-In Button */}
           {user ? (
             <div className="relative" ref={dropdownRef}>
@@ -223,11 +224,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className="flex items-center gap-2.5 p-1.5 sm:px-3 sm:py-1.5 rounded-xl border border-amber-500/40 bg-slate-900/90 hover:bg-slate-800 hover:border-amber-400 transition-all cursor-pointer shadow-sm"
                 aria-label="Student Account Menu"
               >
-                {profile?.photoURL ? (
+                {profilePhotoURL && !photoLoadFailed ? (
                   <img
-                    src={profile.photoURL}
-                    alt={profile.displayName}
+                    src={profilePhotoURL}
+                    alt={`${profile?.displayName || user.displayName || 'Account'} profile`}
                     className="h-7 w-7 rounded-lg object-cover border border-amber-400/40 shrink-0"
+                    onError={() => setPhotoLoadFailed(true)}
                   />
                 ) : (
                   <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-amber-500 to-amber-700 text-slate-950 font-black text-xs flex items-center justify-center font-mono shrink-0 shadow-xs">
@@ -258,12 +260,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <p className="text-sm font-bold text-white mt-1 truncate">
                       {profile?.displayName}
                     </p>
-                    <p className="text-xs text-slate-400 truncate font-mono">
-                      {profile?.email}
+                    <p className="flex min-w-0 items-center gap-1.5 text-xs text-slate-400 font-mono">
+                      <Mail aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                      <span className="truncate">{profile?.email || user.email}</span>
                     </p>
-                    <p className={`mt-1 text-[11px] font-mono font-bold uppercase ${
-                      profile?.role === 'owner' ? 'text-amber-300' : 'text-slate-400'
-                    }`}>
+                    <p className="mt-1 text-[11px] font-mono font-bold uppercase text-slate-400">
                       Account role: {roleLabel}
                     </p>
                     <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono">
@@ -282,20 +283,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                         className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 rounded-xl transition-colors text-left cursor-pointer"
                       >
                         <FileText className="h-4 w-4 text-emerald-400" />
-                        <span>Official Transcript</span>
+                        <span>Assessment Record</span>
                       </button>
                     )}
 
-                    {hasGraduated && onOpenDiploma && (
+                    {isCourseCompleted && onOpenCertificate && (
                       <button
                         onClick={() => {
                           setProfileDropdownOpen(false);
-                          onOpenDiploma();
+                          void onOpenCertificate();
                         }}
                         className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-amber-300 hover:text-amber-200 hover:bg-amber-500/10 rounded-xl transition-colors text-left cursor-pointer"
                       >
                         <Award className="h-4 w-4 text-amber-400" />
-                        <span>Conferred University Diploma</span>
+                        <span>Course completion certificate</span>
                       </button>
                     )}
                   </div>

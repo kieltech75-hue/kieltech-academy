@@ -67,7 +67,7 @@ print("Student 2:", s2)`,
       ],
       midStageTest: {
         testTitle: 'Stage 01 Python Runtime Foundations Test (30 Questions)',
-        instructions: 'Official Mid-term Milestone: 30 proctored questions on CPython memory model, dynamic binding, and control flow. Duration: 30 minutes.',
+        instructions: 'Stage assessment: 30 questions on CPython memory model, dynamic binding, and control flow. Duration: 30 minutes.',
         questions: [],
       },
     },
@@ -294,7 +294,7 @@ func main() {
       ],
       midStageTest: {
         testTitle: 'Stage 01 Go Memory & Type Foundations Test (30 Questions)',
-        instructions: 'Official Mid-term Milestone: 30 proctored questions on Go static typing, pointers, slice internals, and escape analysis.',
+        instructions: 'Stage assessment: 30 questions on Go static typing, pointers, slice internals, and escape analysis.',
         questions: [],
       },
     },
@@ -562,7 +562,7 @@ fn main() {
       ],
       midStageTest: {
         testTitle: 'Stage 01 Rust Ownership & Memory Foundations Test (30 Questions)',
-        instructions: 'Official Mid-term Milestone: 30 proctored questions on move semantics, borrow checker rules, and RAII drops.',
+        instructions: 'Stage assessment: 30 questions on move semantics, borrow checker rules, and RAII drops.',
         questions: [],
       },
     },
@@ -805,7 +805,7 @@ type Role = typeof ROLES[number]; // "Undergrad" | "Candidate" | "Alumni"`,
       ],
       midStageTest: {
         testTitle: 'Stage 01 TypeScript Foundations & Structural Typing Test (30 Questions)',
-        instructions: 'Official Mid-term Milestone: 30 questions on structural typing, type inference, union/intersection types, and const assertions.',
+        instructions: 'Stage assessment: 30 questions on structural typing, type inference, union/intersection types, and const assertions.',
         questions: [],
       },
     },
@@ -1036,7 +1036,7 @@ function StageBadge({ stageNumber, title, isCompleted }: StageBadgeProps) {
       ],
       midStageTest: {
         testTitle: 'Stage 01 React Foundations & Virtual DOM Test (30 Questions)',
-        instructions: 'Official Mid-term Milestone: 30 proctored questions on declarative UI, Virtual DOM diffing, and key props.',
+        instructions: 'Stage assessment: 30 questions on declarative UI, Virtual DOM diffing, and key props.',
         questions: [],
       },
     },
@@ -1272,7 +1272,7 @@ console.log("4. End of synchronous main turn");`,
       ],
       midStageTest: {
         testTitle: 'Stage 01 Node.js V8 & Event Loop Architecture Test (30 Questions)',
-        instructions: 'Official Mid-term Milestone: 30 questions on V8 internals, Libuv event loop phases, and threadpool mechanics.',
+        instructions: 'Stage assessment: 30 questions on V8 internals, Libuv event loop phases, and threadpool mechanics.',
         questions: [],
       },
     },
@@ -1508,7 +1508,7 @@ public record StudentMatriculation(String studentId, String fullName, double gpa
       ],
       midStageTest: {
         testTitle: 'Stage 01 JVM Architecture & Java OOP Foundations Test (30 Questions)',
-        instructions: 'Official Mid-term Milestone: 30 questions on JVM memory model, garbage collection generations, and records.',
+        instructions: 'Stage assessment: 30 questions on JVM memory model, garbage collection generations, and records.',
         questions: [],
       },
     },
@@ -1752,7 +1752,7 @@ console.log("Deep copy scores:", deepCopy.scores);`,
       ],
       midStageTest: {
         testTitle: 'Stage 01 JavaScript Execution Contexts & Memory Test (30 Questions)',
-        instructions: 'Official Mid-term Milestone: 30 questions on execution contexts, hoisting, scope chains, and cloning.',
+        instructions: 'Stage assessment: 30 questions on execution contexts, hoisting, scope chains, and cloning.',
         questions: [],
       },
     },
@@ -1974,7 +1974,7 @@ function retakeExam() {
       ],
       midStageTest: {
         testTitle: 'Stage 01 Vue 3 Reactivity Foundations Test (30 Questions)',
-        instructions: 'Official Mid-term Milestone: 30 questions on Proxy reactivity, ref vs reactive, and template compilation.',
+        instructions: 'Stage assessment: 30 questions on Proxy reactivity, ref vs reactive, and template compilation.',
         questions: [],
       },
     },
@@ -2213,7 +2213,7 @@ router.beforeEach((to, from, next) => {
       ],
       midStageTest: {
         testTitle: 'Stage 01 Semantic HTML5 Architecture Test (30 Questions)',
-        instructions: 'Official Mid-term Milestone: 30 questions on semantic landmarks, document outlines, and script loading flags.',
+        instructions: 'Stage assessment: 30 questions on semantic landmarks, document outlines, and script loading flags.',
         questions: [],
       },
     },
@@ -2244,7 +2244,7 @@ router.beforeEach((to, from, next) => {
 >
   <div class="modal-card">
     <h2 id="dialog-title">Academic Honor Code Confirmation</h2>
-    <p id="dialog-desc">You are about to start the 30-Question Proctored Mid-term Test.</p>
+    <p id="dialog-desc">You are about to start the 30-question stage assessment.</p>
     
     <div class="modal-actions">
       <button type="button" class="btn-cancel">Cancel</button>

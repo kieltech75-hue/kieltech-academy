@@ -28,8 +28,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
   onContinueAsGuest,
-  title = 'Student Matriculation & SSO',
-  subtitle = 'Sign in to persist your academic transcript, exam scores, and conferred university diploma.'
+  title = 'Sign in to KielTech Academy',
+  subtitle = 'Sign in before taking assessments so your results can be verified for a course-completion certificate.'
 }) => {
   const {
     signInWithGoogle,
@@ -141,7 +141,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       } else if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
         setError('Invalid academic email or password credentials.');
       } else if (err.code === 'auth/email-already-in-use') {
-        setError('An account with this email is already matriculated. Please sign in instead.');
+        setError('An account with this email already exists. Please sign in instead.');
       } else if (err.code === 'auth/operation-not-allowed') {
         setError('Email/Password provider is not yet activated in Firebase Console. Please use 1-Click Google Sign-In above, or enable Email/Password under Firebase Console > Authentication > Sign-in method.');
       } else if (err.code === 'auth/weak-password') {
@@ -377,7 +377,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               ) : mode === 'signup' ? (
                 <>
                   <GraduationCap className="h-4 w-4" />
-                  <span>Matriculate & Create Account</span>
+                  <span>Create Account</span>
                 </>
               ) : (
                 <>

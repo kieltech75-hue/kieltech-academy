@@ -21,7 +21,7 @@ export const Footer: React.FC<FooterProps> = ({ onBrandClick, onOpenCookies }) =
               KielTech Academy
             </span>
             <span className="text-[10px] text-slate-400 font-mono">
-              School of Engineering & Computer Science
+              Online Software Development Courses
             </span>
           </div>
         </button>
@@ -29,12 +29,12 @@ export const Footer: React.FC<FooterProps> = ({ onBrandClick, onOpenCookies }) =
         <div className="flex flex-wrap items-center justify-center gap-3 text-slate-400 text-[11px]">
           <span className="flex items-center gap-1 text-slate-300">
             <Building2 className="h-3.5 w-3.5 text-amber-400" />
-            <span>Accredited Academic Standard</span>
+            <span>Independent Online Learning</span>
           </span>
           <span className="text-slate-700">|</span>
           <span className="flex items-center gap-1 text-slate-300">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-            <span>ABET & ACM Aligned</span>
+            <span>Server-issued Completion Certificates</span>
           </span>
           {onOpenCookies && (
             <>
@@ -52,7 +52,7 @@ export const Footer: React.FC<FooterProps> = ({ onBrandClick, onOpenCookies }) =
         </div>
 
         <div className="text-slate-500 text-[10px] text-center md:text-right">
-          School of Engineering & Computer Science
+          Online course platform
           <div className="text-slate-600">© 2026 KielTech Academy · All Rights Reserved</div>
         </div>
       </div>

@@ -1,5 +1,4 @@
 import { LanguageCourse, CourseStage, GraduationExam, ExamQuestion } from '../types/curriculum';
-import { generateGraduationAssessment, generateStageAssessment } from './curriculumAssessment';
 import { COMPREHENSIVE_COURSE_STAGES } from './curriculumCoursesData';
 
 export const COURSES: LanguageCourse[] = [
@@ -236,62 +235,7 @@ print(add_student("Sara"))`,
       midStageTest: {
         testTitle: 'Stage 01 Knowledge & Logic Test (30 Questions)',
         instructions: 'Official Mid-Stage Milestone: Exactly 30 questions testing fundamental syntax, types, and logic. Duration: 30 Minutes. Passing score: 70%.',
-        questions: [
-          {
-            id: 'py1-q1',
-            type: 'multiple_choice',
-            topicTag: 'Variables & Truthiness Evaluation',
-            question: 'What is the output of bool([]) and bool([0]) in Python?',
-            options: [
-              { text: 'True, True', explanation: 'Both evaluated as true' },
-              { text: 'False, True', explanation: 'An empty list is falsy; a list with element 0 is non-empty and thus truthy.' },
-              { text: 'False, False', explanation: 'Incorrect evaluation of non-empty collection' },
-              { text: 'Error', explanation: 'Syntax error' },
-            ],
-            correctIndex: 1,
-          },
-          {
-            id: 'py1-q2',
-            type: 'multiple_choice',
-            topicTag: 'LEGB Variable Scope & Resolution',
-            question: 'In Python, where are local variables looked up first according to LEGB rule?',
-            options: [
-              { text: 'Global scope', explanation: 'Global is checked after Local and Enclosing' },
-              { text: 'Local scope', explanation: 'L (Local) is the immediate innermost scope.' },
-              { text: 'Built-in scope', explanation: 'Built-ins are checked last.' },
-              { text: 'Enclosing scope', explanation: 'Enclosing is checked second.' },
-            ],
-            correctIndex: 1,
-          },
-          {
-            id: 'py1-q3',
-            type: 'multiple_choice',
-            topicTag: 'Mutable Parameter Defaults',
-            question: 'Why should you NOT use a mutable object (e.g. def fn(x=[])) as a default parameter value in Python?',
-            options: [
-              { text: 'It triggers a syntax compile error in Python 3.12', explanation: 'Python allows it syntactically' },
-              { text: 'The default argument is evaluated once when the function is defined, sharing the same object across calls', explanation: 'Default parameters are created at function definition time in CPython.' },
-              { text: 'It creates an infinite loop', explanation: 'No loop is created' },
-              { text: 'It converts the list to a tuple automatically', explanation: 'No automatic conversion occurs' },
-            ],
-            correctIndex: 1,
-          },
-          {
-            id: 'py1-q4',
-            type: 'coding',
-            topicTag: 'List Comprehensions & Loops',
-            question: 'Write a Python expression to produce a list of squared numbers for numbers from 1 to 5 inclusive using a list comprehension.',
-            starterCode: `# Return a list of squares for 1 to 5\ndef get_squares():\n    return [x**2 for x in range(1, 6)]\n\nprint(get_squares())`,
-            options: [
-              { text: '[x**2 for x in range(1, 6)]', explanation: 'Correct list comprehension syntax.' },
-              { text: 'range(1, 5).square()', explanation: 'Invalid syntax' },
-              { text: '[x*2 for x in range(5)]', explanation: 'Does not square numbers' },
-              { text: 'list.map(range(1, 6))', explanation: 'Not valid Python' },
-            ],
-            correctIndex: 0,
-            hint: 'Use [x**2 for x in range(1, 6)]',
-          },
-        ],
+        questions: [],
       },
     },
     {
@@ -333,34 +277,7 @@ print("Active Config:", final_config)`,
       midStageTest: {
         testTitle: 'Stage 02 Data Structures Test',
         instructions: 'Test your understanding of Python data structures, hash complexity, and context managers.',
-        questions: [
-          {
-            id: 'py2-q1',
-            type: 'multiple_choice',
-            topicTag: 'Hash Tables & Time Complexity',
-            question: 'What is the average time complexity for checking membership (`item in collection`) in a Python set?',
-            options: [
-              { text: 'O(N)', explanation: 'O(N) is for lists' },
-              { text: 'O(1)', explanation: 'Sets use hash tables offering O(1) average lookup time.' },
-              { text: 'O(log N)', explanation: 'O(log N) is for balanced binary trees' },
-              { text: 'O(N^2)', explanation: 'Quadratic is incorrect' },
-            ],
-            correctIndex: 1,
-          },
-          {
-            id: 'py2-q2',
-            type: 'multiple_choice',
-            topicTag: 'Context Managers & Resource Lifecycle',
-            question: 'Which method pair must an object implement to work with Python’s `with` statement?',
-            options: [
-              { text: '__open__ and __close__', explanation: 'Incorrect method names' },
-              { text: '__enter__ and __exit__', explanation: 'The context manager protocol uses __enter__ and __exit__.' },
-              { text: '__start__ and __stop__', explanation: 'Incorrect names' },
-              { text: '__init__ and __del__', explanation: 'These manage lifecycle, not context' },
-            ],
-            correctIndex: 1,
-          },
-        ],
+        questions: [],
       },
     },
     {
@@ -410,21 +327,7 @@ print("Result of v1 + v2:", v1 + v2)`,
       midStageTest: {
         testTitle: 'Stage 03 OOP & Architecture Test',
         instructions: 'Verify your mastery of object orientation, magic methods, and inheritance.',
-        questions: [
-          {
-            id: 'py3-q1',
-            type: 'multiple_choice',
-            topicTag: 'OOP Dunder Methods & Protocols',
-            question: 'Which dunder method should return an unambiguous representation of an object suitable for debugging?',
-            options: [
-              { text: '__str__', explanation: '__str__ is for human-friendly end-user display' },
-              { text: '__repr__', explanation: '__repr__ is meant to be unambiguous and aid developers/debuggers.' },
-              { text: '__format__', explanation: 'Format specifier only' },
-              { text: '__print__', explanation: 'Not a real dunder method' },
-            ],
-            correctIndex: 1,
-          },
-        ],
+        questions: [],
       },
     },
     {
@@ -476,21 +379,7 @@ asyncio.run(main())`,
       midStageTest: {
         testTitle: 'Stage 04 Asynchronous & Backend Test',
         instructions: 'Test your mastery of coroutines, closures, and concurrency.',
-        questions: [
-          {
-            id: 'py4-q1',
-            type: 'multiple_choice',
-            topicTag: 'Decorators & Asynchronous Concurrency',
-            question: 'What is the purpose of @functools.wraps when authoring custom Python decorators?',
-            options: [
-              { text: 'It compiles the function to C machine code', explanation: 'Python remains interpreted/bytecode' },
-              { text: 'It preserves the original function’s __name__, __doc__, and metadata', explanation: 'functools.wraps copies the original function signature and introspection metadata.' },
-              { text: 'It makes the decorated function asynchronous', explanation: 'It does not alter synchronous behavior' },
-              { text: 'It automatically catches all exceptions', explanation: 'It does not catch exceptions unless programmed to' },
-            ],
-            correctIndex: 1,
-          },
-        ],
+        questions: [],
       },
     },
   ],
@@ -651,28 +540,18 @@ export function getStagesForCourse(courseId: string): CourseStage[] {
     },
   ];
 
-  return baseStages.map((stage) => {
-    return {
-      ...stage,
-      midStageTest: {
-        testTitle: `${stage.stageNumber} ${stage.title} Mid-Stage Test (30 Questions)`,
-        instructions: `This 30-question assessment checks the concepts, lesson examples, and common mistakes covered in this stage. Duration: 30 minutes. Passing threshold: 70%.`,
-        questions: generateStageAssessment(courseId, stage),
-      },
-    };
-  });
+  return baseStages;
 }
 
 export function getGraduationExamForCourse(courseId: string): GraduationExam {
   const course = COURSES.find((c) => c.id === courseId) || COURSES[0];
-  const questions = generateGraduationAssessment(course.id, getStagesForCourse(course.id));
 
   return {
-    title: `${course.courseCode}: ${course.name} Comprehensive Degree Examination (60 Questions)`,
+    title: `${course.courseCode}: ${course.name} Course Final Assessment (60 Questions)`,
     courseName: course.name,
     courseCode: course.courseCode || 'CS-301',
     passingScore: 70,
     instructions: `This 60-question exam reviews the concepts, examples, and common mistakes taught across all four stages of ${course.name}. All questions are multiple choice and refer to material from this course. Duration: 60 minutes. Passing threshold: 70%.`,
-    questions,
+    questions: [],
   };
 }

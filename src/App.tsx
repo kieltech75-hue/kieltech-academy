@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
+import { Menu } from 'lucide-react';
 import { COURSES, getStagesForCourse, getGraduationExamForCourse } from './data/coursesCurriculum';
 import { LanguageCourse, CourseStage, TestResultRecord, CertificateData, BookmarkedLesson } from './types/curriculum';
 import { Navbar } from './components/Navbar';
@@ -13,7 +14,7 @@ import { StageTeachingView } from './components/StageTeachingView';
 import { StageTestView } from './components/StageTestView';
 import { ResultPortal } from './components/ResultPortal';
 import { GraduationExamView } from './components/GraduationExamView';
-import { UniversityDiplomaModal } from './components/UniversityDiplomaModal';
+import { CourseCompletionCertificateModal } from './components/CourseCompletionCertificateModal';
 import { Footer } from './components/Footer';
 import { useAuth } from './context/AuthContext';
 import { AuthModal } from './components/AuthModal';
@@ -24,10 +25,17 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { AboutView } from './components/AboutView';
 import { PrivacyPolicyView } from './components/PrivacyPolicyView';
 import { OwnerManagementView } from './components/OwnerManagementView';
+import { SettingsView } from './components/SettingsView';
+import { WorkerDashboard } from './components/WorkerDashboard';
+import { RoleAccessSidebar } from './components/RoleAccessSidebar';
+import { CertificateVerificationPage } from './components/CertificateVerificationPage';
+import { ProctorDashboard } from './components/ProctorDashboard';
+import { apiUrl } from './lib/api';
 
-type AppView = 'home' | 'stage' | 'test' | 'results' | 'exam' | 'about' | 'privacy-policy' | 'admin' | 'curriculum-review' | 'owner-management';
+type AppView = 'home' | 'stage' | 'test' | 'results' | 'exam' | 'about' | 'privacy-policy' | 'settings' | 'admin' | 'curriculum-review' | 'owner-management' | 'worker-dashboard' | 'proctor-dashboard' | 'certificate-verification';
 
 export default function App() {
+  const verificationCredentialId = window.location.pathname.match(/^\/verify-certificate\/([^/]+)\/?$/)?.[1] || '';
   const { 
     user, 
     profile, 
@@ -38,9 +46,10 @@ export default function App() {
     loadCourseProgressFromCloud,
     syncCurrentCourseToCloud,
     loadMostRecentCourseIdFromCloud,
-    syncTestResultToCloud,
     loadTestResultsFromCloud,
     recordAcademicActivity,
+    clearPendingMalpracticeRewrite,
+    signOut,
   } = useAuth();
 
   // Saved active course or default to Python backend
@@ -88,12 +97,15 @@ export default function App() {
   // 'test' = viewing locked stage test
   // 'results' = student Academic Transcript Portal
   // 'exam' = graduation examination defense
-  const [activeView, setActiveView] = useState<AppView>('home');
-  const previousAdminReturnView = useRef<AppView>('home');
+  const [activeView, setActiveView] = useState<AppView>(
+    verificationCredentialId ? 'certificate-verification' : 'home',
+  );
   const lastViewedStageActivity = useRef<string | null>(null);
 
   // Mobile sidebar toggle state
   const [isSidebarOpenMobile, setIsSidebarOpenMobile] = useState<boolean>(false);
+  const [isRoleSidebarOpen, setIsRoleSidebarOpen] = useState(false);
+  const [isAssessmentInProgress, setIsAssessmentInProgress] = useState(false);
 
   // Laptop / Desktop sidebar toggle state (persisted in localStorage, default true)
   const [isSidebarOpenDesktop, setIsSidebarOpenDesktop] = useState<boolean>(() => {
@@ -121,8 +133,9 @@ export default function App() {
     }
   };
 
-  // Diploma Modal state
-  const [activeDiplomaModal, setActiveDiplomaModal] = useState<CertificateData | null>(null);
+  const [activeCertificate, setActiveCertificate] = useState<CertificateData | null>(null);
+  const [isIssuingCertificate, setIsIssuingCertificate] = useState(false);
+  const [certificateIssueError, setCertificateIssueError] = useState<string | null>(null);
 
   // Global Theme: 'dark' (default) or 'light' (high-contrast University Light), persisted in localStorage
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -162,7 +175,7 @@ export default function App() {
     }
   });
 
-  // Unlocked stage IDs: starts with [1]. Next stages are unlocked ONLY after passing the degree exam!
+  // Unlocked stage IDs start with [1]; later stages unlock after the previous stage assessment.
   const [unlockedStageIds, setUnlockedStageIds] = useState<number[]>(() => {
     try {
       const key = `kieltech_unlocked_stages_${selectedCourse.id}`;
@@ -173,7 +186,7 @@ export default function App() {
     }
   });
 
-  // Whether user has passed the graduation degree exam for this course
+  // Legacy course progression flag for a passed final exam.
   const [hasGraduatedCourse, setHasGraduatedCourse] = useState<boolean>(() => {
     try {
       const key = `kieltech_graduated_${selectedCourse.id}`;
@@ -187,7 +200,11 @@ export default function App() {
   const [testResults, setTestResults] = useState<TestResultRecord[]>(() => {
     try {
       const saved = localStorage.getItem('kieltech_student_test_results');
-      return saved ? JSON.parse(saved) : [];
+      if (!saved) return [];
+      const storedResults = JSON.parse(saved) as TestResultRecord[];
+      return Array.isArray(storedResults)
+        ? storedResults.map((result) => ({ ...result, verificationVersion: undefined }))
+        : [];
     } catch {
       return [];
     }
@@ -501,6 +518,10 @@ export default function App() {
 
   // Record a completed test or graduation exam
   const handleRecordTestResult = (record: TestResultRecord) => {
+    if (record.verificationVersion !== 1) {
+      console.error('Ignored an assessment result that was not verified by the assessment service.');
+      return;
+    }
     recordAcademicActivity({
       type: 'assessment-submitted',
       courseId: record.courseId,
@@ -513,9 +534,8 @@ export default function App() {
       passed: record.passed,
     });
     setTestResults((prev) => [record, ...prev]);
-    if (user) {
-      syncTestResultToCloud(record)
-        .catch((error) => console.error('Could not save the assessment result to the student account:', error));
+    if (record.passed) {
+      clearPendingMalpracticeRewrite(record.courseId, record.type, record.stageId);
     }
 
     // If passed stage test, mark stage as completed
@@ -525,16 +545,9 @@ export default function App() {
       );
     }
 
-    // If passed graduation exam, set graduation status and unlock next stages!
+    // Preserve the legacy progress flag for older saved records.
     if (record.type === 'graduation_exam' && record.passed) {
       setHasGraduatedCourse(true);
-      // Unlock next stage upon passing graduation exam
-      if (currentStageId < courseStages.length) {
-        const nextStageId = currentStageId + 1;
-        setUnlockedStageIds((prev) =>
-          prev.includes(nextStageId) ? prev : [...prev, nextStageId]
-        );
-      }
     }
   };
 
@@ -559,58 +572,129 @@ export default function App() {
 
   const currentStage =
     courseStages.find((s) => s.id === currentStageId) || courseStages[0];
+  const [currentTime, setCurrentTime] = useState(Date.now());
+
+  useEffect(() => {
+    if (!profile?.suspendedUntil) return undefined;
+    const timer = window.setTimeout(
+      () => setCurrentTime(Date.now()),
+      Math.max(0, profile.suspendedUntil - Date.now() + 1000),
+    );
+    return () => window.clearTimeout(timer);
+  }, [profile?.suspendedUntil]);
 
   const graduationExam = getGraduationExamForCourse(selectedCourse.id);
+  const verifiedCourseResults = testResults.filter((result) => (
+    result.courseId === selectedCourse.id && result.verificationVersion === 1
+  ));
+  const havePassedAllStageAssessments = courseStages.every((stage) => verifiedCourseResults.some((result) => (
+    result.type === 'stage_test' && result.stageId === stage.id && result.passed
+  )));
+  const isCourseCompleted = havePassedAllStageAssessments && verifiedCourseResults.some((result) => (
+    result.courseId === selectedCourse.id && result.verificationVersion === 1
+    && result.type === 'graduation_exam' && result.passed
+  ));
+  const hasVerifiedPassedFinalExam = verifiedCourseResults.some((result) => (
+    result.type === 'graduation_exam' && result.passed
+  ));
 
   // Check if current stage has passed its mid-way test
-  const isCurrentStageTestPassed =
-    completedStageIds.includes(currentStage.id) ||
-    testResults.some(
-      (r) =>
-        r.courseId === selectedCourse.id &&
-        r.stageId === currentStage.id &&
-        r.type === 'stage_test' &&
-        r.passed
-    );
+  const isCurrentStageTestPassed = verifiedCourseResults.some((result) => (
+    result.stageId === currentStage.id && result.type === 'stage_test' && result.passed
+  ));
 
-  const handlePromoteToNextStage = () => {
-    if (currentStageId < courseStages.length) {
-      const nextId = currentStageId + 1;
-      setUnlockedStageIds((prev) => (prev.includes(nextId) ? prev : [...prev, nextId]));
-      setCurrentStageId(nextId);
-      setActiveView('stage');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else {
-      setActiveView('stage');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+  const handleOpenCourseCertificate = async () => {
+    setCertificateIssueError(null);
+    if (!user) {
+      setAuthModalOpen(true);
+      return;
+    }
+
+    setIsIssuingCertificate(true);
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch(apiUrl('/api/certificates/issue'), {
+        method: 'POST',
+        cache: 'no-store',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ courseId: selectedCourse.id }),
+      });
+      const result = response.headers.get('content-type')?.includes('application/json')
+        ? await response.json() as CertificateData & { error?: string }
+        : null;
+      if (!response.ok) {
+        throw new Error(result?.error || 'The completion certificate could not be issued.');
+      }
+      if (!result
+        || typeof result.credentialId !== 'string'
+        || typeof result.studentName !== 'string'
+        || typeof result.courseId !== 'string'
+        || typeof result.courseName !== 'string'
+        || typeof result.courseCode !== 'string'
+        || typeof result.issuedAt !== 'string'
+        || typeof result.verificationUrl !== 'string') {
+        throw new Error('The certificate service returned an invalid credential.');
+      }
+      setActiveCertificate(result);
+    } catch (error) {
+      console.error('Could not issue the course-completion certificate:', error);
+      setCertificateIssueError(error instanceof Error
+        ? error.message
+        : 'The completion certificate could not be issued.');
+    } finally {
+      setIsIssuingCertificate(false);
     }
   };
 
-  const handleOpenUniversityDiploma = () => {
-    const passedExams = testResults.filter((r) => r.type === 'graduation_exam' && r.passed);
-    const latestPass = passedExams[0];
-    const scoreVal = latestPass ? latestPass.percentage : 88;
+  const isStaffRole = profile?.role === 'admin' || profile?.role === 'owner';
+  const canAccessOperations = activeView === 'admin' || activeView === 'curriculum-review'
+    ? isStaffRole
+    : activeView === 'owner-management'
+      ? profile?.role === 'owner'
+      : activeView === 'proctor-dashboard'
+        ? profile?.role === 'proctor' || profile?.role === 'owner'
+      : profile?.role === 'owner' || !!profile?.assignedVacancy;
+  const pendingRewrite = profile?.pendingMalpracticeRewrite;
+  const pendingRewriteCourseName = pendingRewrite
+    ? COURSES.find((course) => course.id === pendingRewrite.courseId)?.name || pendingRewrite.courseId
+    : '';
 
-    const diploma: CertificateData = {
-      certificateId: `KU-DIP-${(latestPass?.id || '2026').slice(-8).toUpperCase()}`,
-      studentName: profile?.displayName || user?.displayName || 'Candidate in Software Engineering',
-      studentId: profile?.studentId || 'KT-2026-CS8841',
-      courseName: selectedCourse.name,
-      courseCode: selectedCourse.courseCode || 'CS-301',
-      completionDate: latestPass
-        ? new Date(latestPass.timestamp).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
-        : 'October 2026',
-      honorsStanding: scoreVal >= 90 ? 'Magna Cum Laude (High Honors)' : 'Academic Honors Standing',
-      finalGrade: scoreVal >= 90 ? 'A' : 'B+',
-      gpa: scoreVal >= 90 ? 3.9 : 3.4,
-      institution: 'KielTech Academy',
-      chancellor: 'Prof. Alistair Vance, Ph.D.',
-      dean: 'Dr. Eleanor Wright, D.Sc.',
-      verificationCode: `SHA256:7f3b${Date.now().toString().slice(-6)}e2a`,
-    };
-
-    setActiveDiplomaModal(diploma);
-  };
+  if (profile?.suspendedUntil && profile.suspendedUntil > currentTime) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-950 p-6 text-slate-100">
+        <section className="max-w-lg space-y-4 rounded-2xl border border-rose-500/40 bg-rose-950/30 p-8 text-center" role="alert">
+          <h1 className="text-2xl font-black text-rose-100">Student account suspended</h1>
+          <div className="rounded-xl border border-rose-400/20 bg-slate-950/40 px-4 py-3">
+            <p className="font-semibold text-slate-300 line-through decoration-rose-400 decoration-2">
+              {profile.displayName || 'Student account'}
+            </p>
+            {profile.email && (
+              <p className="mt-1 text-sm text-slate-400 line-through decoration-rose-400 decoration-2">
+                {profile.email}
+              </p>
+            )}
+          </div>
+          <p className="text-sm leading-6 text-rose-100">
+            A second assessment was tagged for malpractice. Suspended — return{' '}
+            <time dateTime={new Date(profile.suspendedUntil).toISOString()}>
+              {new Date(profile.suspendedUntil).toLocaleString()}
+            </time>
+            . Contact the school if you believe this is an error.
+          </p>
+          <button
+            className="rounded-lg border border-rose-300/40 px-4 py-2 text-sm font-semibold text-rose-100 hover:bg-rose-900/50"
+            onClick={() => void signOut()}
+            type="button"
+          >
+            Sign out
+          </button>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <div className={`min-h-screen ${theme === 'light' ? 'theme-light bg-slate-50 text-slate-900' : 'bg-slate-950 text-slate-100'} flex flex-col font-sans selection:bg-amber-400/20 selection:text-amber-200 transition-colors duration-200`}>
@@ -624,30 +708,55 @@ export default function App() {
         onContinueAsGuest={handleContinueAsGuest}
       />
 
+      {pendingRewrite && (
+        <div className="mx-auto mt-4 w-full max-w-5xl rounded-xl border border-rose-500/40 bg-rose-950/30 p-4 text-sm text-rose-100" role="alert">
+          You must complete a rewrite of {pendingRewriteCourseName}
+          {pendingRewrite.type === 'stage_test' && typeof pendingRewrite.stageId === 'number'
+            ? ` — Stage ${pendingRewrite.stageId} assessment`
+            : ' — graduation exam'}
+          {' '}before starting another assessment. The malpractice-tagged attempt receives no grade or GP credit.
+        </div>
+      )}
+
       {/* Academic Cookie & Session Storage Modal */}
       <CookieConsentModal
-        isOpen={showCookieModal}
+        isOpen={showCookieModal && !isAssessmentInProgress}
         onAccept={handleAcceptCookies}
         onClose={() => setShowCookieModal(false)}
       />
 
-      {/* Official Diploma Modal */}
-      {activeDiplomaModal && (
-        <UniversityDiplomaModal
-          isOpen={!!activeDiplomaModal}
-          onClose={() => setActiveDiplomaModal(null)}
-          certificate={activeDiplomaModal}
+      {activeCertificate && !isAssessmentInProgress && (
+        <CourseCompletionCertificateModal
+          isOpen={!!activeCertificate}
+          onClose={() => setActiveCertificate(null)}
+          certificate={activeCertificate}
         />
+      )}
+      {certificateIssueError && !isAssessmentInProgress && (
+        <div
+          className="fixed right-4 top-24 z-[60] flex max-w-md items-start gap-3 rounded-xl border border-rose-500/40 bg-rose-950 p-4 text-sm text-rose-100 shadow-2xl"
+          role="alert"
+        >
+          <p className="flex-1">{certificateIssueError}</p>
+          <button
+            aria-label="Dismiss certificate message"
+            className="rounded px-2 text-rose-200 hover:bg-rose-900"
+            onClick={() => setCertificateIssueError(null)}
+            type="button"
+          >
+            ×
+          </button>
+        </div>
       )}
 
       {/* Welcome Modal for track & language selection */}
       <WelcomeModal
-        isOpen={showWelcomeModal}
+        isOpen={showWelcomeModal && !isAssessmentInProgress}
         onSelectLanguage={handleSelectLanguage}
       />
 
       {/* Top Navigation Bar */}
-      <Navbar
+      {!isAssessmentInProgress && <Navbar
         onBrandClick={() => {
           setActiveView('home');
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -662,32 +771,32 @@ export default function App() {
         categoryName={selectedCourse.category}
         completedStagesCount={completedStageIds.length}
         totalStages={courseStages.length}
-        hasGraduated={hasGraduatedCourse}
+        isCourseCompleted={isCourseCompleted}
+        isIssuingCertificate={isIssuingCertificate}
         theme={theme}
         onToggleTheme={handleToggleTheme}
         isSidebarOpen={isSidebarOpenDesktop}
         onToggleSidebar={handleToggleSidebar}
         onOpenMobileSidebar={() => setIsSidebarOpenMobile(true)}
         onSwitchTrack={() => setShowWelcomeModal(true)}
-        onOpenDiploma={handleOpenUniversityDiploma}
+        onOpenCertificate={handleOpenCourseCertificate}
         onOpenResults={() => {
           setActiveView('results');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-        onToggleAdminPage={() => {
-          if (profile?.role !== 'admin' && profile?.role !== 'owner') return;
-          if (activeView === 'admin' || activeView === 'curriculum-review' || activeView === 'owner-management') {
-            setActiveView(previousAdminReturnView.current);
-          } else {
-            previousAdminReturnView.current = activeView;
+        onOpenRoleDashboard={() => {
+          if (profile?.role === 'admin' || profile?.role === 'owner') {
             setActiveView('admin');
+          } else if (profile?.assignedVacancy) {
+            setActiveView('worker-dashboard');
           }
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-      />
-
+      />}
       {/* Primary Layout Router: Home Page vs Academic Workspace */}
-      {activeView === 'home' ? (
+      {activeView === 'certificate-verification' ? (
+        <CertificateVerificationPage credentialId={verificationCredentialId} />
+      ) : activeView === 'home' ? (
         <main className="flex-1 w-full min-w-0">
           <HomePage
             onGetStarted={handleGetStarted}
@@ -701,8 +810,8 @@ export default function App() {
             currentCourse={selectedCourse}
           />
         </main>
-      ) : activeView === 'admin' || activeView === 'curriculum-review' || activeView === 'owner-management' ? (
-        profile?.role === 'admin' || profile?.role === 'owner' ? (
+      ) : activeView === 'admin' || activeView === 'curriculum-review' || activeView === 'owner-management' || activeView === 'worker-dashboard' || activeView === 'proctor-dashboard' ? (
+        canAccessOperations ? (
           <div className="mx-auto flex w-full max-w-7xl flex-1 transition-all duration-300">
             <Sidebar
               course={selectedCourse}
@@ -710,8 +819,8 @@ export default function App() {
               currentStageId={currentStageId}
               completedStageIds={completedStageIds}
               unlockedStageIds={unlockedStageIds}
-              activeView="stage"
-              hasGraduated={hasGraduatedCourse}
+              activeView={activeView}
+              hasCompletedCourse={isCourseCompleted}
               bookmarkedLessons={bookmarkedLessons}
               onSelectStage={handleSelectStage}
               onSelectBookmarkedLesson={handleSelectBookmarkedLesson}
@@ -728,8 +837,12 @@ export default function App() {
                 setActiveView('privacy-policy');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
+              onOpenSettings={() => {
+                setActiveView('settings');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
               onOpenExam={() => {
-                if (!isCurrentStageTestPassed) return;
+                if (!havePassedAllStageAssessments) return;
                 recordAcademicActivity({
                   type: 'degree-defense-started',
                   courseId: selectedCourse.id,
@@ -739,7 +852,7 @@ export default function App() {
                 setActiveView('exam');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              onOpenDiploma={handleOpenUniversityDiploma}
+              onOpenCertificate={handleOpenCourseCertificate}
               onChangeCourse={() => setShowWelcomeModal(true)}
               onSelectCourse={(course) => handleSelectLanguage(course)}
               isOpenMobile={isSidebarOpenMobile}
@@ -747,23 +860,62 @@ export default function App() {
               isOpenDesktop={isSidebarOpenDesktop}
               onToggleDesktop={handleToggleSidebar}
             />
-            <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+            <main className="relative min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+              <div className="relative mb-5 flex justify-end">
+                <button
+                  aria-controls="role-access-sidebar"
+                  aria-expanded={isRoleSidebarOpen}
+                  aria-label={isRoleSidebarOpen ? 'Close role navigation' : 'Open role navigation'}
+                  className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors ${
+                    isRoleSidebarOpen
+                      ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-200'
+                      : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200'
+                  }`}
+                  onClick={() => setIsRoleSidebarOpen((open) => !open)}
+                  type="button"
+                >
+                  <Menu aria-hidden="true" className="h-4 w-4" />
+                  <span>Role menu</span>
+                </button>
+                <RoleAccessSidebar
+                  role={profile?.role}
+                  hasAssignedVacancy={!!profile?.assignedVacancy || profile?.role === 'owner'}
+                  activeView={activeView}
+                  isOpen={isRoleSidebarOpen}
+                  onClose={() => setIsRoleSidebarOpen(false)}
+                  onNavigate={(view) => {
+                    const isAllowed = view === 'worker-dashboard'
+                      ? profile?.role === 'owner' || !!profile?.assignedVacancy
+                      : view === 'owner-management'
+                        ? profile?.role === 'owner'
+                        : view === 'proctor-dashboard'
+                          ? profile?.role === 'proctor' || profile?.role === 'owner'
+                        : profile?.role === 'admin' || profile?.role === 'owner';
+                    if (!isAllowed) return;
+                    setActiveView(view);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                />
+              </div>
               {activeView === 'admin' ? (
                   <AdminDashboard
-                    adminId={user?.uid ?? profile.id}
-                    onOpenCurriculumReview={() => setActiveView('curriculum-review')}
-                    isOwner={profile.role === 'owner'}
-                    onManageAdmins={() => setActiveView('owner-management')}
+                      adminId={user?.uid ?? profile?.id ?? ''}
+                      isOwner={profile?.role === 'owner'}
                   />
-                ) : activeView === 'owner-management' ? (
-                  profile.role === 'owner'
-                    ? <OwnerManagementView />
-                    : <AdminDashboard
-                      adminId={user?.uid ?? profile.id}
-                      onOpenCurriculumReview={() => setActiveView('curriculum-review')}
-                    />
+                  ) : activeView === 'owner-management' ? (
+                    profile?.role === 'owner'
+                      ? <OwnerManagementView />
+                      : <AdminDashboard
+                        adminId={user?.uid ?? profile?.id ?? ''}
+                      />
+                ) : activeView === 'proctor-dashboard' ? (
+                  profile?.role === 'proctor' || profile?.role === 'owner'
+                    ? <ProctorDashboard />
+                    : null
+                ) : activeView === 'worker-dashboard' ? (
+                  <WorkerDashboard />
                 ) : (
-                  <CurriculumReviewView adminId={user?.uid ?? profile.id} />
+                  <CurriculumReviewView adminId={user?.uid ?? profile?.id ?? ''} />
                 )}
             </main>
           </div>
@@ -772,7 +924,7 @@ export default function App() {
             <section className="w-full rounded-2xl border border-rose-500/30 bg-rose-950/20 p-6 text-center">
               <h1 className="text-xl font-bold text-white">Admin access required</h1>
               <p className="mt-2 text-sm leading-6 text-slate-300">
-                This page is available only to accounts with the administrator or owner role.
+                This page is available to authorized administrators, the CEO &amp; Founder, or workers with an active job assignment.
               </p>
               <button
                 className="mt-5 rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-amber-300"
@@ -785,15 +937,17 @@ export default function App() {
           </main>
         )
       ) : (
-        <div className="flex-1 flex max-w-7xl w-full mx-auto transition-all duration-300">
-          <Sidebar
+        <div className={isAssessmentInProgress
+          ? 'flex-1 w-full transition-all duration-300'
+          : 'flex-1 flex max-w-7xl w-full mx-auto transition-all duration-300'}>
+          {!isAssessmentInProgress && <Sidebar
             course={selectedCourse}
             stages={courseStages}
             currentStageId={currentStageId}
             completedStageIds={completedStageIds}
             unlockedStageIds={unlockedStageIds}
             activeView={activeView}
-            hasGraduated={hasGraduatedCourse}
+            hasCompletedCourse={isCourseCompleted}
             bookmarkedLessons={bookmarkedLessons}
             onSelectStage={handleSelectStage}
             onSelectBookmarkedLesson={handleSelectBookmarkedLesson}
@@ -810,7 +964,12 @@ export default function App() {
               setActiveView('privacy-policy');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
+            onOpenSettings={() => {
+              setActiveView('settings');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onOpenExam={() => {
+              if (!havePassedAllStageAssessments) return;
               recordAcademicActivity({
                 type: 'degree-defense-started',
                 courseId: selectedCourse.id,
@@ -820,23 +979,26 @@ export default function App() {
               setActiveView('exam');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            onOpenDiploma={handleOpenUniversityDiploma}
+            onOpenCertificate={handleOpenCourseCertificate}
             onChangeCourse={() => setShowWelcomeModal(true)}
             onSelectCourse={(course) => handleSelectLanguage(course)}
             isOpenMobile={isSidebarOpenMobile}
             onCloseMobile={() => setIsSidebarOpenMobile(false)}
             isOpenDesktop={isSidebarOpenDesktop}
             onToggleDesktop={() => handleToggleSidebar()}
-          />
+          />}
 
           {/* Content Pane */}
-          <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0">
+          <main className={`flex-1 p-4 sm:p-6 lg:p-8 min-w-0 ${isAssessmentInProgress ? 'mx-auto w-full max-w-5xl' : ''}`}>
           {activeView === 'about' && <AboutView />}
           {activeView === 'privacy-policy' && <PrivacyPolicyView />}
+          {activeView === 'settings' && <SettingsView theme={theme} onToggleTheme={handleToggleTheme} />}
           {/* View 1: Normal Stage Teachings */}
           {activeView === 'stage' && (
             <StageTeachingView
               courseId={selectedCourse.id}
+              user={user}
+              onRequestSignIn={() => setAuthModalOpen(true)}
               userId={user?.uid}
               onNavigateToStage={(stageId) => {
                 setCurrentStageId(stageId);
@@ -847,9 +1009,9 @@ export default function App() {
               courseCode={selectedCourse.courseCode}
               department={selectedCourse.department}
               stage={currentStage}
-              totalStages={courseStages.length}
               isStageTestPassed={isCurrentStageTestPassed}
-              hasGraduatedCourse={hasGraduatedCourse}
+              canTakeFinalExam={havePassedAllStageAssessments}
+              hasVerifiedPassedFinalExam={hasVerifiedPassedFinalExam}
               bookmarkedLessonIds={bookmarkedLessons.map((b) => b.id)}
               onToggleBookmark={handleToggleBookmark}
               onReadyForTest={() => {
@@ -863,7 +1025,7 @@ export default function App() {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               onReadyToGraduate={() => {
-                if (!isCurrentStageTestPassed) return;
+                if (!havePassedAllStageAssessments) return;
                 recordAcademicActivity({
                   type: 'degree-defense-started',
                   courseId: selectedCourse.id,
@@ -873,7 +1035,6 @@ export default function App() {
                 setActiveView('exam');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              onNextStage={handlePromoteToNextStage}
             />
           )}
 
@@ -884,6 +1045,7 @@ export default function App() {
               courseName={selectedCourse.name}
               stage={currentStage}
               onSubmitResult={handleRecordTestResult}
+              onAttemptLockChange={setIsAssessmentInProgress}
               onReturnToStage={() => {
                 setActiveView('stage');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -898,6 +1060,9 @@ export default function App() {
               courseCode={selectedCourse.courseCode}
               department={selectedCourse.department}
               results={testResults.filter((r) => r.courseId === selectedCourse.id)}
+              isCourseCompleted={isCourseCompleted}
+              isIssuingCertificate={isIssuingCertificate}
+              onIssueCertificate={() => void handleOpenCourseCertificate()}
               onBackToCourse={() => {
                 setActiveView('stage');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -909,27 +1074,25 @@ export default function App() {
           )}
 
           {/* View 4: Graduation Examination with Code Playground */}
-          {activeView === 'exam' && isCurrentStageTestPassed && (
+          {activeView === 'exam' && havePassedAllStageAssessments && (
             <GraduationExamView
               courseId={selectedCourse.id}
               courseName={selectedCourse.name}
-              currentStageId={currentStageId}
-              totalStages={courseStages.length}
               exam={graduationExam}
               onSubmitResult={handleRecordTestResult}
+              onAttemptLockChange={setIsAssessmentInProgress}
               onBackToCourse={() => {
                 setActiveView('stage');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              onPromoteToNextStage={handlePromoteToNextStage}
             />
           )}
 
-          {activeView === 'exam' && !isCurrentStageTestPassed && (
+          {activeView === 'exam' && !havePassedAllStageAssessments && (
             <div className="mx-auto max-w-2xl rounded-2xl border border-amber-500/30 bg-amber-500/10 p-6 text-center">
-              <h2 className="text-lg font-bold text-white">Mid-term pass required</h2>
+              <h2 className="text-lg font-bold text-white">Stage assessments required</h2>
               <p className="mt-2 text-sm text-slate-300">
-                Pass this stage’s mid-term assessment to unlock the degree defense.
+                Pass every stage assessment with a verified result to unlock the course final assessment.
               </p>
               <button
                 type="button"
@@ -945,13 +1108,13 @@ export default function App() {
       </div>
       )}
 
-      <Footer
+      {!isAssessmentInProgress && <Footer
         onBrandClick={() => {
           setActiveView('home');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onOpenCookies={() => setShowCookieModal(true)}
-      />
+      />}
     </div>
   );
 }

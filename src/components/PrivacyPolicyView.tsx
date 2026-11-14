@@ -50,6 +50,11 @@ export const PrivacyPolicyView: React.FC = () => (
           bookmark changes. Events can include the related course, stage, score, and timestamp.
         </li>
         <li>
+          <strong className="text-white">Assessment integrity events:</strong> event metadata can
+          include timestamps, browser/device signals, and incidents confirmed by the assigned live
+          proctor, including the incident category and warning number. No video or audio is stored.
+        </li>
+        <li>
           <strong className="text-white">Browser settings:</strong> theme, selected course, sidebar
           preference, locally stored progress/results/bookmarks, and your cookie preference choice.
         </li>
@@ -58,6 +63,39 @@ export const PrivacyPolicyView: React.FC = () => (
         The app does not intentionally collect keystrokes or unsent drafts. Submitted assessment
         answers are part of assessment records; avoid entering sensitive personal information into
         course or code-answer fields.
+      </p>
+      <p className={bodyClass}>
+        The application does not record or store live camera, microphone, or screen streams. A live
+        proctor must be connected throughout an exam. After your explicit consent, streams are
+        transmitted in real time through the school's configured TURN relay to the assigned proctor;
+        proctors must not record them using separate tools. Connection-signaling data is deleted
+        when the session ends and request metadata is scheduled for deletion within 24 hours after
+        session end or assessment expiry. The microphone level and supported face-presence check run
+        locally. A locally hosted face-landmark model processes camera frames in the browser for
+        face presence and sustained eye direction; it does not identify the learner, and camera
+        frames are not uploaded to a model service or stored. A locally hosted voice-activity model
+        checks microphone audio for sustained speech-like sound; it does not transcribe speech,
+        identify words or speakers, or upload audio for speech recognition. For speech segments of
+        at least five seconds, a short audio sample may be sent to the school backend for language
+        identification. The backend processes the sample in memory and discards it after inference;
+        only a confident language label and event timestamp are stored as activity context. The
+        backend model is downloaded and cached on the server, not on the learner's device. Audio and
+        transcripts are not retained by the language-identification service. The microphone stream
+        is also relayed to the assigned live proctor after consent. The speech check can mistake nearby
+        voices or other sounds for speech or miss quiet speech; language labels may be inaccurate,
+        especially for short clips, accents, or noisy audio. Language labels never count as warnings.
+        The camera estimate can misread normal eye movement,
+        disability-related movement, lighting, camera placement, or device performance. Leaving the
+        assessment page for at least one second, sustained speech-like sound (about one second, at
+        most one speech warning every 30 seconds), and
+        sustained local estimates of looking away (about three seconds) count as automated warnings.
+        A live proctor may also personally confirm an incident. The first
+        three warnings prompt alerts; a fourth submits and tags the attempt. A malpractice-tagged
+        attempt receives no grade or GP credit,
+        and the student must rewrite the same assessment. A second tagged attempt suspends the
+        student's account for seven days. Students can request a human review within 14 days and
+        appeal the decision within 14 days; a different authorized reviewer handles appeals.
+        Other browser-reported signals are context only and do not count as warnings.
       </p>
     </section>
 
@@ -107,12 +145,24 @@ export const PrivacyPolicyView: React.FC = () => (
         Firebase Authentication and Cloud Firestore provide sign-in and cloud data storage. If you
         choose Google sign-in, Google handles the identity-provider interaction; KielTech Academy
         does not receive your Google password. Firebase Hosting serves the published website.
+        Monitored-assessment camera, microphone, and screen streams stay in the learner's active
+        browser session and are not uploaded to Firebase Storage or the application server.
       </p>
       <p className={bodyClass}>
         Authorized administrators may access student profiles, progress, assessment results, and
         academic activity for platform administration. If custom email delivery is enabled on the
         server, the configured SMTP provider processes the recipient address and the requested
         verification or reset email. Email action links are generated through Firebase Admin.
+      </p>
+      <p className={bodyClass}>
+        Authorized reviewers can review limited assessment event metadata when a learner requests
+        human review. A learner may appeal a response once within 14 days; a different authorized
+        reviewer must handle the appeal. Review outcomes are contextual and do not automatically
+        change assessment scores or progression. The application does not perform automated
+        identity matching or speech transcription. Local voice-activity and spoken-language models
+        can detect speech-like sound and estimate a language during monitored assessments but do not
+        recognize words or identify speakers. Language labels are retained as activity context only
+        and do not count as warnings.
       </p>
       <p className={bodyClass}>
         The curriculum refresh process stores trusted-source metadata and links for review; it is
@@ -134,7 +184,8 @@ export const PrivacyPolicyView: React.FC = () => (
         <li>You can sign out and manage the cookie preference choice saved in this browser.</li>
         <li>Clearing browser storage removes local copies, but does not delete information already stored in Firestore.</li>
         <li>The app currently has no self-service account or cloud-record deletion tool.</li>
-        <li>Cloud records may remain until removed through authorized platform administration; no fixed retention period is currently published.</li>
+        <li>Assessment integrity events and human-review records are scheduled for deletion after 90 days. Live-proctor signaling data is deleted when the session ends; session metadata is scheduled for deletion within 24 hours after session end or assessment expiry. The server attempts cleanup at startup and every six hours, so deletion may be delayed if the backend is unavailable. Camera, microphone, and screen media are not saved by the app.</li>
+        <li>Other cloud records may remain until removed through authorized platform administration; they do not have a published fixed retention period.</li>
       </ul>
       <p className={bodyClass}>
         For a question or request about account information, contact the platform administrator

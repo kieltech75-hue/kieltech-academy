@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { TestResultRecord, CertificateData } from '../types/curriculum';
+import { TestResultRecord } from '../types/curriculum';
 import { 
   BarChart3, 
   CheckCircle2, 
@@ -10,15 +10,10 @@ import {
   ArrowRight,
   AlertTriangle,
   Building2,
-  FileText,
-  Printer,
-  ShieldCheck,
-  Percent,
   CheckCircle,
-  Download
+  Download,
 } from 'lucide-react';
-import { UniversityDiplomaModal } from './UniversityDiplomaModal';
-import { OfficialTranscriptModal } from './OfficialTranscriptModal';
+import { AssessmentRecordModal } from './AssessmentRecordModal';
 import { useAuth } from '../context/AuthContext';
 
 interface ResultPortalProps {
@@ -26,6 +21,9 @@ interface ResultPortalProps {
   courseCode?: string;
   department?: string;
   results: TestResultRecord[];
+  isCourseCompleted: boolean;
+  isIssuingCertificate: boolean;
+  onIssueCertificate: () => void;
   onBackToCourse: () => void;
   onClearHistory: () => void;
 }
@@ -35,122 +33,71 @@ export const ResultPortal: React.FC<ResultPortalProps> = ({
   courseCode = 'CS-301',
   department = 'Department of Computer Science',
   results,
+  isCourseCompleted,
+  isIssuingCertificate,
+  onIssueCertificate,
   onBackToCourse,
   onClearHistory,
 }) => {
-  const [selectedCertificate, setSelectedCertificate] = useState<CertificateData | null>(null);
   const [isTranscriptModalOpen, setIsTranscriptModalOpen] = useState(false);
   const { profile } = useAuth();
 
-  const totalTests = results.length;
-  const passedTests = results.filter((r) => r.passed).length;
+  const verifiedResults = results.filter((result) => result.verificationVersion === 1);
+  const legacyResultCount = results.length - verifiedResults.length;
+  const totalTests = verifiedResults.length;
+  const passedTests = verifiedResults.filter((result) => result.passed).length;
   const averageScore = totalTests > 0
-    ? Math.round(results.reduce((acc, r) => acc + r.percentage, 0) / totalTests)
+    ? Math.round(verifiedResults.reduce((acc, result) => acc + result.percentage, 0) / totalTests)
     : 0;
-
-  // University Cumulative GPA Calculation (Scale 4.0)
-  const calculateGPA = (percentage: number): { gpa: number; grade: string; honors: string } => {
-    if (percentage >= 95) return { gpa: 4.0, grade: 'A+', honors: 'Summa Cum Laude (Highest Honors)' };
-    if (percentage >= 90) return { gpa: 3.9, grade: 'A', honors: 'Magna Cum Laude (High Honors)' };
-    if (percentage >= 85) return { gpa: 3.7, grade: 'A-', honors: 'Cum Laude (Honors)' };
-    if (percentage >= 80) return { gpa: 3.3, grade: 'B+', honors: 'Dean\'s Commendation' };
-    if (percentage >= 75) return { gpa: 3.0, grade: 'B', honors: 'Academic Good Standing' };
-    if (percentage >= 70) return { gpa: 2.7, grade: 'B-', honors: 'Accredited Pass' };
-    if (percentage >= 60) return { gpa: 2.0, grade: 'C', honors: 'Remediation Required' };
-    return { gpa: 0.0, grade: 'F', honors: 'Academic Re-examination Required' };
-  };
-
-  const cumulativeGPA = totalTests > 0 ? calculateGPA(averageScore) : { gpa: 0.0, grade: 'N/A', honors: 'Enrolled' };
-
-  const graduationPasses = results.filter((r) => r.type === 'graduation_exam' && r.passed);
-  const latestGradPass = graduationPasses[0];
-
-  const handleOpenDiploma = (examRecord?: TestResultRecord) => {
-    const record = examRecord || latestGradPass;
-    const scoreVal = record ? record.percentage : averageScore;
-    const gpaInfo = calculateGPA(scoreVal);
-
-    const diplomaData: CertificateData = {
-      certificateId: `KU-DIP-${(record?.id || Date.now()).toString().slice(-8).toUpperCase()}`,
-      studentName: profile?.displayName || 'Candidate in Software Engineering',
-      studentId: profile?.studentId || 'KT-2026-CS8841',
-      courseName,
-      courseCode,
-      completionDate: record ? new Date(record.timestamp).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : 'October 2026',
-      honorsStanding: gpaInfo.honors,
-      finalGrade: gpaInfo.grade,
-      gpa: gpaInfo.gpa,
-      institution: 'KielTech Academy',
-      chancellor: 'Prof. Alistair Vance, Ph.D.',
-      dean: 'Dr. Eleanor Wright, D.Sc.',
-      verificationCode: `SHA256:8f9a2b${(record?.timestamp || Date.now()).toString().slice(-6)}c1d`,
-    };
-
-    setSelectedCertificate(diplomaData);
-  };
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-16">
-      {/* Official Diploma Modal */}
-      {selectedCertificate && (
-        <UniversityDiplomaModal
-          isOpen={!!selectedCertificate}
-          onClose={() => setSelectedCertificate(null)}
-          certificate={selectedCertificate}
-        />
-      )}
-
-      {/* Official Academic Transcript Modal (PDF-Style UI) */}
-      <OfficialTranscriptModal
+      {/* Printable assessment record */}
+      <AssessmentRecordModal
         isOpen={isTranscriptModalOpen}
         onClose={() => setIsTranscriptModalOpen(false)}
         courseName={courseName}
         courseCode={courseCode}
         department={department}
         results={results}
-        gpa={cumulativeGPA.gpa}
-        overallGrade={cumulativeGPA.grade}
-        honors={cumulativeGPA.honors}
         studentName={profile?.displayName}
         studentId={profile?.studentId}
       />
 
-      {/* University Transcript Header */}
+      {/* Assessment record header */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-800 pb-6">
         <div>
           <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-400 font-mono">
             <Building2 className="h-3.5 w-3.5" />
-            <span>KielTech Academy Registrar's Office</span>
+            <span>KielTech Academy Assessment Record</span>
           </div>
-          <h1 className="text-3xl font-extrabold text-white mt-2 tracking-tight">
-            Official Academic Transcript & Records
-          </h1>
+          <h1 className="text-3xl font-extrabold text-white mt-2 tracking-tight">Course Assessment Record</h1>
           <p className="text-sm text-slate-400 mt-1 font-mono">
             Course ID: <strong className="text-white">{courseCode}</strong> · {department}
           </p>
           <p className="text-xs text-slate-500 mt-0.5">
-            Student: <span className="text-slate-300 font-medium">{profile?.displayName || 'Undergraduate Candidate'} (ID: {profile?.studentId || 'KT-Candidate'})</span> · Matriculated Semester
+            Learner: <span className="text-slate-300 font-medium">{profile?.displayName || 'Learner'}{profile?.studentId ? ` (ID: ${profile.studentId})` : ''}</span>
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Download Official Transcript Button */}
           <button
             onClick={() => setIsTranscriptModalOpen(true)}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-extrabold text-xs transition-all shadow-md shadow-emerald-500/20 cursor-pointer hover:scale-105"
-            title="Download formatted university PDF transcript"
+            title="Print or save the assessment record as PDF"
           >
             <Download className="h-4 w-4" />
-            <span>Download Official Transcript</span>
+            <span>Print Assessment Record</span>
           </button>
 
-          {latestGradPass && (
+          {isCourseCompleted && (
             <button
-              onClick={() => handleOpenDiploma()}
+              disabled={isIssuingCertificate}
+              onClick={onIssueCertificate}
               className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs transition-all shadow-md cursor-pointer"
             >
               <Award className="h-4 w-4" />
-              <span>View Conferred Diploma</span>
+              <span>{isIssuingCertificate ? 'Verifying…' : 'Get course certificate'}</span>
             </button>
           )}
 
@@ -173,74 +120,61 @@ export const ResultPortal: React.FC<ResultPortalProps> = ({
         </div>
       </div>
 
-      {/* Academic Standing Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        {/* GPA Metric */}
+      {/* Assessment summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-1 shadow-md">
-          <span className="text-[11px] font-mono text-amber-400 uppercase tracking-wider block">
-            Cumulative GPA
-          </span>
+          <span className="text-[11px] font-mono text-amber-400 uppercase tracking-wider block">Average assessment score</span>
           <div className="text-3xl font-extrabold text-white font-mono">
-            {cumulativeGPA.gpa.toFixed(2)} <span className="text-sm font-normal text-slate-500">/ 4.00</span>
+            {averageScore}%
           </div>
-          <p className="text-[11px] text-amber-300/80 font-mono truncate">{cumulativeGPA.honors}</p>
-        </div>
-
-        {/* Grade Metric */}
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-1 shadow-md">
-          <span className="text-[11px] font-mono text-slate-400 uppercase tracking-wider block">
-            Letter Grade
-          </span>
-          <div className="text-3xl font-extrabold text-emerald-400 font-mono">
-            {cumulativeGPA.grade}
-          </div>
-          <p className="text-[11px] text-slate-500">Weighted Average: {averageScore}%</p>
+          <p className="text-[11px] text-slate-500">Across {totalTests} server-verified assessment{totalTests === 1 ? '' : 's'}</p>
         </div>
 
         {/* Milestones Passed */}
         <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-1 shadow-md">
           <span className="text-[11px] font-mono text-emerald-400 uppercase tracking-wider block">
-            Exams Accredited
+            Assessments passed
           </span>
           <div className="text-3xl font-extrabold text-emerald-400 font-mono">
             {passedTests} <span className="text-base text-slate-400 font-normal">/ {totalTests}</span>
           </div>
-          <p className="text-[11px] text-slate-500">Achieved 70%+ threshold</p>
+          <p className="text-[11px] text-slate-500">Verified results at 70%+</p>
         </div>
 
-        {/* Degree Status */}
+        {/* Course completion status */}
         <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-1 shadow-md">
           <span className="text-[11px] font-mono text-purple-400 uppercase tracking-wider block">
-            Degree Standing
+            Course completion
           </span>
           <div className="text-base font-bold text-white mt-1 flex items-center gap-1.5">
-            {latestGradPass ? (
+            {isCourseCompleted ? (
               <span className="text-emerald-400 flex items-center gap-1">
-                <CheckCircle className="h-4 w-4" /> Defense Conferred
+                <CheckCircle className="h-4 w-4" /> Completed
               </span>
             ) : (
               <span className="text-amber-400 flex items-center gap-1">
-                <Building2 className="h-4 w-4" /> Matriculated (In Progress)
+                <Building2 className="h-4 w-4" /> In progress
               </span>
             )}
           </div>
-          <p className="text-[11px] text-slate-500">Degree: Software Engineering</p>
+          <p className="text-[11px] text-slate-500">{courseName}</p>
         </div>
       </div>
+      {legacyResultCount > 0 && (
+        <p className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3 text-xs leading-5 text-amber-200">
+          {legacyResultCount} historical result{legacyResultCount === 1 ? '' : 's'} {legacyResultCount === 1 ? 'is' : 'are'} shown below for reference only. These records were not server-verified and do not count toward assessment passes or certificate eligibility.
+        </p>
+      )}
 
-      {/* University Transcript Ledger */}
+      {/* Assessment record ledger */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900/90 overflow-hidden shadow-xl">
         <div className="p-4 bg-slate-950/80 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
             <Award className="h-4 w-4 text-amber-400" />
-            <span>Official University Examination Log</span>
+            <span>Assessment history</span>
           </h3>
           <div className="flex items-center gap-3 text-xs font-mono text-slate-400">
-            <span>Registrar Logged: {results.length} Sessions</span>
-            <span>·</span>
-            <span className="text-emerald-400 flex items-center gap-1">
-              <ShieldCheck className="h-3.5 w-3.5" /> ABET Standards Monitored
-            </span>
+            <span>Recorded sessions: {results.length}</span>
           </div>
         </div>
 
@@ -249,7 +183,7 @@ export const ResultPortal: React.FC<ResultPortalProps> = ({
             <BarChart3 className="h-12 w-12 text-slate-600 mx-auto" />
             <div className="text-base font-bold text-white">No Examination Sessions Recorded</div>
             <p className="text-xs text-slate-400 max-w-sm mx-auto">
-              Complete the 30-question mid-term assessment on any syllabus stage or enter the 60-Question Comprehensive Defense to establish your official university transcript.
+              Complete a course assessment to begin your learning record.
             </p>
             <button
               onClick={onBackToCourse}
@@ -262,8 +196,7 @@ export const ResultPortal: React.FC<ResultPortalProps> = ({
         ) : (
           <div className="divide-y divide-slate-800/80">
             {results.map((item) => {
-              const gradeDetail = calculateGPA(item.percentage);
-
+              const isVerified = item.verificationVersion === 1;
               return (
                 <div
                   key={item.id}
@@ -272,7 +205,7 @@ export const ResultPortal: React.FC<ResultPortalProps> = ({
                   <div className="flex items-start gap-3.5">
                     <div
                       className={`p-2.5 rounded-xl shrink-0 mt-0.5 ${
-                        item.passed ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'
+                        isVerified && item.passed ? 'bg-emerald-500/10 text-emerald-400' : 'bg-slate-800 text-slate-400'
                       }`}
                     >
                       {item.type === 'graduation_exam' ? (
@@ -288,22 +221,24 @@ export const ResultPortal: React.FC<ResultPortalProps> = ({
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">
                           {item.type === 'graduation_exam'
-                            ? `${courseCode} Comprehensive Degree Defense (60 Questions)`
-                            : `${courseCode}.${item.stageId} Mid-term Assessment (30 Questions)`}
+                            ? `${courseCode} Course Final Exam`
+                            : `${courseCode}.${item.stageId} Stage Assessment`}
                         </span>
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full font-mono ${
-                            item.passed
+                            !isVerified
+                              ? 'bg-slate-800 text-slate-300 border border-slate-600'
+                              : item.passed
                               ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                               : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
                           }`}
                         >
-                          {item.passed ? `PASSED (${gradeDetail.grade})` : 'FAILED'}
+                          {!isVerified ? 'LEGACY · UNVERIFIED' : item.passed ? 'PASSED · SERVER VERIFIED' : 'NOT PASSED · SERVER VERIFIED'}
                         </span>
                       </div>
 
                       <h4 className="text-sm font-bold text-white mt-1">
-                        {item.stageTitle || (item.type === 'graduation_exam' ? 'Comprehensive 60-Question Examination' : 'Mid-term 30-Question Assessment')}
+                        {item.stageTitle || (item.type === 'graduation_exam' ? 'Course Final Exam' : 'Stage Assessment')}
                       </h4>
 
                       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-1 font-mono">
@@ -314,7 +249,6 @@ export const ResultPortal: React.FC<ResultPortalProps> = ({
                           {new Date(item.timestamp).toLocaleDateString()} {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
                         <span>·</span>
-                        <span>Credit Points: {gradeDetail.gpa.toFixed(1)}</span>
                       </div>
 
                       {/* Missed topics summary if recorded */}
@@ -348,15 +282,6 @@ export const ResultPortal: React.FC<ResultPortalProps> = ({
                       </div>
                     </div>
 
-                    {item.type === 'graduation_exam' && item.passed && (
-                      <button
-                        onClick={() => handleOpenDiploma(item)}
-                        className="text-[11px] font-mono text-amber-400 hover:text-amber-300 underline font-semibold flex items-center gap-1 cursor-pointer"
-                      >
-                        <Award className="h-3 w-3" />
-                        <span>Diploma Credential</span>
-                      </button>
-                    )}
                   </div>
                 </div>
               );

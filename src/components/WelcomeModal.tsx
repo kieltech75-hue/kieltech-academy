@@ -70,14 +70,14 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({ isOpen, onSelectLang
 
           <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-xs font-semibold text-amber-400 font-mono">
             <Building2 className="h-3.5 w-3.5" />
-            <span>KielTech Academy · Academic Matriculation Portal</span>
+            <span>KielTech Academy · Course Selection</span>
           </div>
 
           <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white tracking-tight">
             Welcome to <span className="text-amber-400">KielTech Academy</span>
           </h2>
           <p className="text-xs text-slate-400 font-mono">
-            School of Engineering & Computer Science · ABET-Aligned Computing Curricula
+            Online software development courses and learning tracks
           </p>
           <div className="h-px w-24 bg-gradient-to-r from-transparent via-amber-400/50 to-transparent mx-auto pt-2" />
         </div>
@@ -93,14 +93,15 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({ isOpen, onSelectLang
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-white">
-                      Matriculated Student: {profile?.displayName || user.email}
+                      Learner: {profile?.displayName || user.email}
                     </span>
                     <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-1.5 py-0.2 rounded font-semibold">
                       Cloud Verified
                     </span>
                   </div>
                   <span className="text-[11px] font-mono text-slate-400 block">
-                    Student ID: <span className="text-amber-400 font-bold">{profile?.studentId || 'KT-Active'}</span> · Academic records will sync automatically
+                    {profile?.studentId && <>Account ID: <span className="text-amber-400 font-bold">{profile.studentId}</span> · </>}
+                    Course progress will sync automatically
                   </span>
                 </div>
               </div>
@@ -114,11 +115,11 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({ isOpen, onSelectLang
                 <div className="flex items-center gap-2">
                   <GraduationCap className="h-4 w-4 text-amber-400" />
                   <span className="text-xs font-bold uppercase tracking-wider text-amber-300 font-mono">
-                    Matriculate Before Learning (Recommended)
+                    Sign in to save progress (Recommended)
                   </span>
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Sign in with Google or your academic email to preserve your transcripts, test scores, and conferred university diploma across all sessions.
+                  Sign in with Google or your email to save course progress and assessment results across sessions.
                 </p>
               </div>
               <button
@@ -127,7 +128,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({ isOpen, onSelectLang
                 className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs font-bold font-mono transition-all shadow-md cursor-pointer hover:shadow-lg active:scale-95 shrink-0"
               >
                 <LogIn className="h-3.5 w-3.5" />
-                <span>Sign In / Matriculate</span>
+                <span>Sign in</span>
               </button>
             </div>
           )}

@@ -1,11 +1,16 @@
 import React, { createContext, useContext, useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { 
   User, 
+  EmailAuthProvider,
   browserLocalPersistence,
   getRedirectResult,
   signInWithRedirect,
+  signInWithPopup,
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
+  linkWithCredential,
+  reauthenticateWithCredential,
+  updatePassword,
   signOut as fbSignOut, 
   onAuthStateChanged,
   setPersistence,
@@ -29,6 +34,16 @@ import { AcademicActivityType } from '../types/adminActivity';
 const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_TIMEOUT_MS = 2_147_000_000;
 
+function requiresEmailVerification(firebaseUser: User): boolean {
+  const hasPasswordProvider = firebaseUser.providerData.some(
+    (provider) => provider.providerId === 'password',
+  );
+  const hasGoogleProvider = firebaseUser.providerData.some(
+    (provider) => provider.providerId === 'google.com',
+  );
+  return hasPasswordProvider && !hasGoogleProvider && !firebaseUser.emailVerified;
+}
+
 interface CourseProgress {
   currentStageId?: number;
   completedStageIds?: number[];
@@ -45,12 +60,23 @@ export interface StudentProfile {
   email: string;
   displayName: string;
   photoURL?: string;
-  role: 'student' | 'faculty' | 'admin' | 'owner';
+  role: 'student' | 'faculty' | 'admin' | 'owner' | 'proctor';
+  assignedVacancy?: { id: string; title: string } | null;
+  suspendedUntil?: number;
+  pendingMalpracticeRewrite?: {
+    courseId: string;
+    type: 'stage_test' | 'graduation_exam';
+    stageId?: number;
+  };
   studentId: string;
   currentCourseId?: string;
   matriculationDate: string;
   createdAt: string;
   updatedAt: string;
+}
+
+function isAccountRole(role: unknown): role is StudentProfile['role'] {
+  return role === 'student' || role === 'faculty' || role === 'admin' || role === 'owner' || role === 'proctor';
 }
 
 interface AuthContextType {
@@ -60,10 +86,13 @@ interface AuthContextType {
   authModalOpen: boolean;
   setAuthModalOpen: (open: boolean) => void;
   googleSignInError: string | null;
+  markAccountSuspended: (suspendedUntil: number) => void;
+  clearPendingMalpracticeRewrite: (courseId: string, type: 'stage_test' | 'graduation_exam', stageId?: number) => void;
   clearGoogleSignInError: () => void;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, pass: string) => Promise<void>;
   signUpWithEmail: (email: string, pass: string, name: string) => Promise<void>;
+  setAccountPassword: (newPassword: string, currentPassword?: string) => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   syncCourseProgressToCloud: (courseId: string, progress: {
@@ -78,7 +107,6 @@ interface AuthContextType {
   loadCourseProgressFromCloud: (courseId: string) => Promise<CourseProgress | null>;
   syncCurrentCourseToCloud: (courseId: string) => Promise<void>;
   loadMostRecentCourseIdFromCloud: () => Promise<string | null>;
-  syncTestResultToCloud: (result: TestResultRecord) => Promise<void>;
   loadTestResultsFromCloud: () => Promise<TestResultRecord[]>;
   recordAcademicActivity: (event: {
     type: AcademicActivityType;
@@ -96,8 +124,11 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-async function loadServerManagedRole(firebaseUser: User, legacyRole: StudentProfile['role']) {
-  const safeLegacyRole = legacyRole === 'owner' ? 'student' : legacyRole;
+async function loadServerManagedAccount(firebaseUser: User, legacyRole: StudentProfile['role']) {
+  const fallbackAccount: Pick<StudentProfile, 'role' | 'assignedVacancy'> & { suspendedUntil?: number } = {
+    role: legacyRole === 'owner' ? 'student' : legacyRole,
+    assignedVacancy: null,
+  };
   try {
     const response = await fetch(apiUrl('/api/account/role'), {
       cache: 'no-store',
@@ -105,20 +136,50 @@ async function loadServerManagedRole(firebaseUser: User, legacyRole: StudentProf
     });
     if (!response.headers.get('content-type')?.includes('application/json')) {
       console.warn('The account-role API is unavailable. Deploy the authenticated Node backend to enable owner roles.');
-      return safeLegacyRole;
+      return fallbackAccount;
     }
-    const result = await response.json() as { role?: unknown; error?: string };
+    const result = await response.json() as {
+      role?: unknown;
+      assignedVacancy?: { id?: unknown; title?: unknown } | null;
+      suspendedUntil?: unknown;
+      pendingMalpracticeRewrite?: {
+        courseId?: unknown;
+        type?: unknown;
+        stageId?: unknown;
+      };
+      error?: string;
+    };
     if (!response.ok) {
       throw new Error(result.error || 'The server could not load the account role.');
     }
-    if (result.role === 'student' || result.role === 'faculty'
-      || result.role === 'admin' || result.role === 'owner') {
-      return result.role;
+    if (isAccountRole(result.role)) {
+      const assignedVacancy = result.assignedVacancy
+        && typeof result.assignedVacancy.id === 'string'
+        && typeof result.assignedVacancy.title === 'string'
+        ? { id: result.assignedVacancy.id, title: result.assignedVacancy.title }
+        : null;
+      const pendingRewrite = result.pendingMalpracticeRewrite;
+      return {
+        role: result.role,
+        assignedVacancy,
+        ...(typeof result.suspendedUntil === 'number' ? { suspendedUntil: result.suspendedUntil } : {}),
+        ...(pendingRewrite
+          && typeof pendingRewrite.courseId === 'string'
+          && (pendingRewrite.type === 'stage_test' || pendingRewrite.type === 'graduation_exam')
+          ? {
+            pendingMalpracticeRewrite: {
+              courseId: pendingRewrite.courseId,
+              type: pendingRewrite.type,
+              ...(typeof pendingRewrite.stageId === 'number' ? { stageId: pendingRewrite.stageId } : {}),
+            },
+          }
+          : {}),
+      };
     }
     throw new Error('The server returned an invalid account role.');
   } catch (error) {
     console.error('Could not load the server-managed account role:', error);
-    return safeLegacyRole;
+    return fallbackAccount;
   }
 }
 
@@ -201,10 +262,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (snap.exists()) {
         const data = snap.data() as StudentProfile;
-        await updateDoc(userDocRef, { updatedAt: now });
+        const serverAccount = await loadServerManagedAccount(firebaseUser, data.role || 'student');
+        if (!serverAccount.suspendedUntil) {
+          await updateDoc(userDocRef, { updatedAt: now });
+        }
         return {
           ...data,
-          role: await loadServerManagedRole(firebaseUser, data.role || 'student'),
+          ...serverAccount,
         };
       } else {
         const studentId = generateStudentId(firebaseUser.uid);
@@ -220,9 +284,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           updatedAt: now,
         };
         await setDoc(userDocRef, newProfile);
+        const serverAccount = await loadServerManagedAccount(firebaseUser, newProfile.role);
         return {
           ...newProfile,
-          role: await loadServerManagedRole(firebaseUser, newProfile.role),
+          ...serverAccount,
         };
       }
     } catch (err) {
@@ -253,10 +318,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sessionTimerRef.current = null;
       }
       if (currentUser) {
-        const requiresEmailVerification = currentUser.providerData.some(
-          (provider) => provider.providerId === 'password',
-        ) && !currentUser.emailVerified;
-        if (requiresEmailVerification) {
+        if (requiresEmailVerification(currentUser)) {
           setUser(null);
           setProfile(null);
           setLoading(false);
@@ -330,6 +392,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       setGoogleSignInError(null);
       await setPersistence(auth, browserLocalPersistence);
+      if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+        await signInWithPopup(auth, googleProvider);
+        setAuthModalOpen(false);
+        await recordAcademicActivity({ type: 'sign-in' });
+        return;
+      }
       await signInWithRedirect(auth, googleProvider);
     } catch (error: any) {
       console.error('Google Sign-In Error:', error);
@@ -343,7 +411,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await setPersistence(auth, browserLocalPersistence);
       const res = await signInWithEmailAndPassword(auth, email.trim(), pass);
       if (res.user) {
-        if (!res.user.emailVerified) {
+        if (requiresEmailVerification(res.user)) {
           let verificationSent = false;
           try {
             await requestAuthEmail('verify-email', { idToken: await res.user.getIdToken() });
@@ -414,6 +482,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const setAccountPassword = async (newPassword: string, currentPassword?: string) => {
+    const currentUser = auth.currentUser;
+    if (!currentUser || !currentUser.email) {
+      throw new Error('Sign in to your account before changing its password.');
+    }
+    if (newPassword.length < 6) {
+      throw Object.assign(new Error('Password must contain at least 6 characters.'), {
+        code: 'auth/weak-password',
+      });
+    }
+
+    const hasPasswordProvider = currentUser.providerData.some(
+      (provider) => provider.providerId === EmailAuthProvider.PROVIDER_ID,
+    );
+
+    if (hasPasswordProvider) {
+      if (!currentPassword) {
+        throw new Error('Enter your current password before choosing a new one.');
+      }
+      const credential = EmailAuthProvider.credential(currentUser.email, currentPassword);
+      await reauthenticateWithCredential(currentUser, credential);
+      await updatePassword(currentUser, newPassword);
+      return;
+    }
+
+    const credential = EmailAuthProvider.credential(currentUser.email, newPassword);
+    const result = await linkWithCredential(currentUser, credential);
+    setUser(result.user);
+  };
+
   const signOut = async () => {
     try {
       await recordAcademicActivity({ type: 'sign-out' });
@@ -474,15 +572,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return latestProgress?.courseId || null;
   };
 
-  const syncTestResultToCloud = async (result: TestResultRecord) => {
-    if (!user) return;
-    const serializableResult = JSON.parse(JSON.stringify(result)) as TestResultRecord;
-    await setDoc(doc(db, 'users', user.uid, 'results', result.id), {
-      ...serializableResult,
-      userId: user.uid,
-    });
-  };
-
   const loadTestResultsFromCloud = async () => {
     if (!user) return [];
     const resultsSnapshot = await getDocs(collection(db, 'users', user.uid, 'results'));
@@ -491,6 +580,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .sort((first, second) => second.timestamp - first.timestamp);
   };
 
+  const markAccountSuspended = useCallback((suspendedUntil: number) => {
+    setProfile((current) => current ? { ...current, suspendedUntil } : current);
+  }, []);
+
+  const clearPendingMalpracticeRewrite = useCallback((
+    courseId: string,
+    type: 'stage_test' | 'graduation_exam',
+    stageId?: number,
+  ) => {
+    setProfile((current) => {
+      const pendingRewrite = current?.pendingMalpracticeRewrite;
+      if (!current || !pendingRewrite
+        || pendingRewrite.courseId !== courseId
+        || pendingRewrite.type !== type
+        || (type === 'stage_test' && pendingRewrite.stageId !== stageId)) {
+        return current;
+      }
+      const { pendingMalpracticeRewrite: _pendingMalpracticeRewrite, ...profileWithoutPendingRewrite } = current;
+      return profileWithoutPendingRewrite;
+    });
+  }, []);
+
   const value = useMemo(() => ({
     user,
     profile,
@@ -498,20 +609,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     authModalOpen,
     setAuthModalOpen,
     googleSignInError,
+    markAccountSuspended,
+    clearPendingMalpracticeRewrite,
     clearGoogleSignInError: () => setGoogleSignInError(null),
     signInWithGoogle,
     signInWithEmail,
     signUpWithEmail,
     sendPasswordReset,
+    setAccountPassword,
     signOut,
     syncCourseProgressToCloud,
     loadCourseProgressFromCloud,
     syncCurrentCourseToCloud,
     loadMostRecentCourseIdFromCloud,
-    syncTestResultToCloud,
     loadTestResultsFromCloud,
     recordAcademicActivity,
-  }), [user, profile, loading, authModalOpen, googleSignInError, recordAcademicActivity]);
+  }), [
+    user,
+    profile,
+    loading,
+    authModalOpen,
+    googleSignInError,
+    recordAcademicActivity,
+    markAccountSuspended,
+    clearPendingMalpracticeRewrite,
+  ]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

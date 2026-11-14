@@ -51,10 +51,10 @@ export const HomePage: React.FC<HomePageProps> = ({
         {/* Ambient Academic Glow Effects */}
         <div className="pointer-events-none absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-gradient-to-tr from-amber-500/15 via-cyan-500/10 to-transparent rounded-full blur-3xl -z-10" />
 
-        {/* Institutional Accreditation Pill */}
+        {/* Course focus */}
         <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-xs font-semibold text-amber-400 font-mono shadow-sm mb-6 animate-in fade-in slide-in-from-top-3">
           <Building2 className="h-4 w-4" />
-          <span>ABET / ACM Aligned Computing Curricula · School of Engineering</span>
+          <span>Practical online software development courses</span>
         </div>
 
         {/* Official Academy Emblem */}
@@ -68,14 +68,14 @@ export const HomePage: React.FC<HomePageProps> = ({
         </h1>
 
         <p className="mt-5 text-base sm:text-lg text-slate-300 max-w-3xl mx-auto leading-relaxed font-sans">
-          Welcome to <strong className="text-white font-bold">KielTech Academy</strong>, a collegiate computing platform delivering structured university-level syllabi, timed proctored mid-terms, interactive code sandboxes, and 60-question comprehensive degree defenses.
+          Welcome to <strong className="text-white font-bold">KielTech Academy</strong>, an online learning platform with structured software development courses, interactive code sandboxes, stage assessments, and a comprehensive final exam.
         </p>
 
         {/* Authenticated Student Banner (if logged in) */}
         {user && (
           <div className="mt-6 inline-flex items-center gap-3 px-4 py-2 rounded-xl bg-slate-900/90 border border-amber-500/40 text-xs font-mono text-slate-300">
             <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Matriculated Student: <strong className="text-white">{profile?.displayName || user.email}</strong></span>
+            <span>Learner: <strong className="text-white">{profile?.displayName || user.email}</strong></span>
             <span className="text-slate-500">|</span>
             <span className="text-amber-400">ID: {profile?.studentId || 'KT-Active'}</span>
           </div>
@@ -102,23 +102,23 @@ export const HomePage: React.FC<HomePageProps> = ({
           </button>
         </div>
 
-        {/* Trust & Accreditation Stats Bar */}
+        {/* Course overview */}
         <div className="mt-14 grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto pt-8 border-t border-slate-800/80 text-center font-mono">
           <div className="p-3">
             <div className="text-2xl sm:text-3xl font-black text-amber-400">11</div>
-            <div className="text-xs text-slate-400 uppercase tracking-wider mt-1">Collegiate Courses</div>
+            <div className="text-xs text-slate-400 uppercase tracking-wider mt-1">Online Courses</div>
           </div>
           <div className="p-3">
             <div className="text-2xl sm:text-3xl font-black text-cyan-400">2 Tracks</div>
-            <div className="text-xs text-slate-400 uppercase tracking-wider mt-1">Systems & Web Majors</div>
+            <div className="text-xs text-slate-400 uppercase tracking-wider mt-1">Systems & Web Tracks</div>
           </div>
           <div className="p-3">
             <div className="text-2xl sm:text-3xl font-black text-emerald-400">60-Q</div>
-            <div className="text-xs text-slate-400 uppercase tracking-wider mt-1">Degree Defense Exam</div>
+            <div className="text-xs text-slate-400 uppercase tracking-wider mt-1">Final Exam Questions</div>
           </div>
           <div className="p-3">
-            <div className="text-2xl sm:text-3xl font-black text-purple-400">100%</div>
-            <div className="text-xs text-slate-400 uppercase tracking-wider mt-1">Verified Diplomas</div>
+            <div className="text-2xl sm:text-3xl font-black text-purple-400">Public</div>
+            <div className="text-xs text-slate-400 uppercase tracking-wider mt-1">Verifiable Certificate Links</div>
           </div>
         </div>
       </section>
@@ -130,10 +130,10 @@ export const HomePage: React.FC<HomePageProps> = ({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-14">
             <span className="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">
-              Rigorous University Standards
+              Learn by Building
             </span>
             <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight mt-2">
-              Engineered Like a Tier-One Computer Science Degree
+              Structured Software Development Courses
             </h2>
             <p className="text-sm sm:text-base text-slate-400 mt-3 leading-relaxed">
               KielTech Academy bypasses superficial tutorials to provide in-depth conceptual mechanics, mathematical underpinnings, and rigorous evaluation benchmarks.
@@ -156,18 +156,18 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             </div>
 
-            {/* Pillar 2: Proctored Assessments */}
+            {/* Pillar 2: Course assessments */}
             <div className="relative rounded-2xl bg-slate-900 border border-slate-800 p-6 sm:p-7 shadow-lg hover:border-cyan-400/50 transition-all group">
               <div className="h-12 w-12 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center border border-cyan-500/20 mb-5 group-hover:scale-110 transition-transform">
                 <GraduationCap className="h-6 w-6" />
               </div>
-              <h3 className="text-lg font-bold text-white mb-2">Timed Mid-Terms & Defense</h3>
+              <h3 className="text-lg font-bold text-white mb-2">Stage Assessments & Final Exam</h3>
               <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                Clear 30-question rigorous assessments per stage and the final 60-question comprehensive Degree Defense. Every exam is timed and graded with 4.0 GPA academic standing.
+                Check your understanding with course assessments and a comprehensive final exam. Results are recorded in your learning account.
               </p>
               <div className="mt-4 pt-4 border-t border-slate-800/80 flex items-center gap-2 text-xs font-mono text-cyan-400">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>Blind-Coding Viva Voce</span>
+                <span>Assessment history</span>
               </div>
             </div>
 
@@ -178,7 +178,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
               <h3 className="text-lg font-bold text-white mb-2">Structured Learning Paths</h3>
               <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                Follow focused course modules, save important lessons, and track your progress from foundational concepts through degree examinations.
+                Follow focused course modules, save important lessons, and track your progress from foundational concepts through the final exam.
               </p>
               <div className="mt-4 pt-4 border-t border-slate-800/80 flex items-center gap-2 text-xs font-mono text-purple-400">
                 <CheckCircle2 className="h-3.5 w-3.5" />
@@ -195,13 +195,13 @@ export const HomePage: React.FC<HomePageProps> = ({
       <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24">
         <div className="text-center max-w-3xl mx-auto mb-14">
           <span className="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">
-            Admissions & Matriculation
+            Getting Started
           </span>
           <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight mt-2">
-            The KielTech Matriculation Process
+            Start Learning with KielTech Academy
           </h2>
           <p className="text-sm text-slate-400 mt-2">
-            A frictionless, student-first onboarding journey with secure data governance:
+            Create an account, choose a course, and track your learning progress:
           </p>
         </div>
 
@@ -209,36 +209,36 @@ export const HomePage: React.FC<HomePageProps> = ({
           {/* Step 1 */}
           <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 relative">
             <div className="text-3xl font-black font-mono text-amber-500/30 mb-2">01</div>
-            <h4 className="text-base font-bold text-white mb-2">Student Matriculation</h4>
+            <h4 className="text-base font-bold text-white mb-2">Create an account</h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Click <strong>Get Started</strong> to sign in with Google SSO or your email address to establish your student record and receive your Student ID.
+              Click <strong>Get Started</strong> to sign in with Google or your email address and save course progress.
             </p>
           </div>
 
           {/* Step 2 */}
           <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 relative">
             <div className="text-3xl font-black font-mono text-cyan-500/30 mb-2">02</div>
-            <h4 className="text-base font-bold text-white mb-2">Academic Cookie Consent</h4>
+            <h4 className="text-base font-bold text-white mb-2">Choose your preferences</h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Configure session and cookie preferences to enable cloud synchronization for your course grades and code buffers without third-party tracking.
+              Configure session preferences to enable cloud synchronization for your course progress and assessment results.
             </p>
           </div>
 
           {/* Step 3 */}
           <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 relative">
             <div className="text-3xl font-black font-mono text-emerald-500/30 mb-2">03</div>
-            <h4 className="text-base font-bold text-white mb-2">Major Track Selection</h4>
+            <h4 className="text-base font-bold text-white mb-2">Select a learning track</h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Choose between <strong>Backend Systems Engineering</strong> or <strong>Frontend Web Architecture</strong> and enroll in your primary language course.
+              Choose a backend or frontend track and select a course to begin.
             </p>
           </div>
 
           {/* Step 4 */}
           <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 relative">
             <div className="text-3xl font-black font-mono text-purple-500/30 mb-2">04</div>
-            <h4 className="text-base font-bold text-white mb-2">Exams & University Diploma</h4>
+            <h4 className="text-base font-bold text-white mb-2">Assessment & Certificate</h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Complete the curriculum stages, clear the 60-question degree defense, and receive your cryptographically verified transcript and diploma.
+              Pass every stage assessment and the final exam to request a server-issued, publicly verifiable course-completion certificate.
             </p>
           </div>
         </div>
@@ -255,11 +255,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                 Departmental Major Pathways
               </span>
               <h2 className="text-3xl font-extrabold text-white mt-1">
-                Explore Available Degree Curricula
+                Explore Available Courses
               </h2>
             </div>
             <p className="text-xs text-slate-400 font-mono mt-2 md:mt-0">
-              ABET / ACM Computing Curricular Framework
+              Browse courses by learning track
             </p>
           </div>
 
@@ -373,15 +373,15 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="relative z-10 max-w-2xl mx-auto space-y-4">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-xs font-mono font-bold uppercase text-amber-300">
               <Award className="h-4 w-4" />
-              <span>Matriculation Open for All Candidates</span>
+              <span>Open Online Courses</span>
             </div>
 
             <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-              Begin Your Software Engineering Studies Today
+              Start Learning Software Development Today
             </h2>
 
             <p className="text-sm text-slate-300 leading-relaxed">
-              Step into the lecture hall, test your skills against strict mid-terms, follow your course progress, and defend your degree.
+              Practice through structured lessons, review your assessment results, and earn a verifiable course-completion certificate by passing the required assessments.
             </p>
 
             <div className="pt-4 flex justify-center">

@@ -60,6 +60,21 @@ export interface ExamQuestion {
   hint?: string;
 }
 
+export interface AssessmentQuestion {
+  id: string;
+  question: string;
+  topicTag: string;
+  options: { text: string }[];
+  type: 'multiple_choice';
+}
+
+export interface AssessmentAttempt {
+  attemptId: string;
+  expiresAt: number | null;
+  serverTime: number;
+  questions: AssessmentQuestion[];
+}
+
 export interface StageCurriculumItem {
   id: string;
   title: string;
@@ -122,6 +137,7 @@ export interface TestResultRecord {
   gpaScore?: number;
   passed: boolean;
   timestamp: number;
+  verificationVersion?: number;
   verificationHash?: string;
   missedTopics?: string[]; // Specific topics missed during exam
   userAnswers: {
@@ -143,19 +159,13 @@ export interface GraduationExam {
 }
 
 export interface CertificateData {
-  certificateId: string;
+  credentialId: string;
   studentName: string;
-  studentId: string;
+  courseId: string;
   courseName: string;
   courseCode: string;
-  completionDate: string;
-  honorsStanding: string;
-  finalGrade: string;
-  gpa: number;
-  institution: string;
-  chancellor: string;
-  dean: string;
-  verificationCode: string;
+  issuedAt: string;
+  verificationUrl: string;
 }
 
 export interface BookmarkedLesson {

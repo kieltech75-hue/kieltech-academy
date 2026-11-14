@@ -31,6 +31,7 @@ import {
   Bookmark,
   BookmarkCheck,
   Trash2,
+  Settings,
 } from 'lucide-react';
 import { LanguageCourse, CourseStage, BookmarkedLesson } from '../types/curriculum';
 import { COURSES } from '../data/coursesCurriculum';
@@ -42,8 +43,9 @@ interface SidebarProps {
   currentStageId: number;
   completedStageIds: number[];
   unlockedStageIds: number[];
-  activeView: 'stage' | 'test' | 'results' | 'exam' | 'about' | 'privacy-policy';
-  hasGraduated?: boolean;
+  activeView: 'stage' | 'test' | 'results' | 'exam' | 'about' | 'privacy-policy' | 'settings'
+    | 'admin' | 'curriculum-review' | 'owner-management' | 'worker-dashboard' | 'proctor-dashboard';
+  hasCompletedCourse?: boolean;
   bookmarkedLessons?: BookmarkedLesson[];
   onSelectStage: (stageId: number) => void;
   onSelectBookmarkedLesson?: (lesson: BookmarkedLesson) => void;
@@ -52,7 +54,8 @@ interface SidebarProps {
   onOpenExam: () => void;
   onOpenAbout: () => void;
   onOpenPrivacyPolicy: () => void;
-  onOpenDiploma?: () => void;
+  onOpenSettings: () => void;
+  onOpenCertificate?: () => void;
   onChangeCourse: () => void;
   onSelectCourse?: (newCourse: LanguageCourse) => void;
   isOpenMobile: boolean;
@@ -68,7 +71,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   completedStageIds,
   unlockedStageIds,
   activeView,
-  hasGraduated,
+  hasCompletedCourse,
   bookmarkedLessons = [],
   onSelectStage,
   onSelectBookmarkedLesson,
@@ -77,7 +80,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenExam,
   onOpenAbout,
   onOpenPrivacyPolicy,
-  onOpenDiploma,
+  onOpenSettings,
+  onOpenCertificate,
   onChangeCourse,
   onSelectCourse,
   isOpenMobile,
@@ -472,34 +476,49 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <span className="flex items-center gap-2.5">
                 <GraduationCap className="h-4 w-4 text-purple-400" />
-                <span>60-Question Degree Defense</span>
+                <span>Course Final Exam</span>
               </span>
               <span className="text-[10px] font-mono text-purple-300 bg-purple-950/60 border border-purple-500/30 px-1.5 py-0.5 rounded">
                 Strict
               </span>
             </button>
 
-            {/* Conferred University Diploma */}
-            {hasGraduated && onOpenDiploma && (
+            {hasCompletedCourse && onOpenCertificate && (
               <button
                 onClick={() => {
-                  onOpenDiploma();
+                  void onOpenCertificate();
                   onCloseMobile();
                 }}
-                className="w-full flex items-center justify-between p-3 rounded-xl text-left text-xs sm:text-sm font-semibold bg-amber-500/10 border border-amber-500/40 text-amber-300 hover:bg-amber-500/20 transition-all cursor-pointer shadow-sm animate-pulse"
+                className="w-full flex items-center justify-between p-3 rounded-xl text-left text-xs sm:text-sm font-semibold bg-amber-500/10 border border-amber-500/40 text-amber-300 hover:bg-amber-500/20 transition-all cursor-pointer shadow-sm"
               >
                 <span className="flex items-center gap-2.5">
                   <Award className="h-4 w-4 text-amber-400" />
-                  <span>Conferred University Diploma</span>
+                  <span>Course completion certificate</span>
                 </span>
                 <span className="text-[10px] font-mono text-amber-400 bg-amber-950/60 px-1.5 py-0.5 rounded">
-                  Verified
+                  Available
                 </span>
               </button>
             )}
           </div>
 
           <div className="pt-4 border-t border-slate-800">
+            <button
+              type="button"
+              onClick={() => {
+                onOpenSettings();
+                onCloseMobile();
+              }}
+              aria-current={activeView === 'settings' ? 'page' : undefined}
+              className={`w-full flex items-center gap-2.5 rounded-xl border p-3 text-left text-xs font-semibold transition-colors cursor-pointer ${
+                activeView === 'settings'
+                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+                  : 'border-transparent text-slate-300 hover:border-slate-700 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              <Settings className="h-4 w-4 text-amber-300" />
+              <span>Settings</span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -536,7 +555,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* =========================================================================
-            4. PROFESSIONAL UNIVERSITY FOOTER SEAL & STANDARDS
+            4. ACADEMY FOOTER
            ========================================================================= */}
         <div className="p-3.5 border-t border-slate-800/80 bg-slate-950/80 text-[11px] text-slate-400 space-y-1 font-mono shrink-0">
           <div className="flex items-center justify-between text-slate-300 font-semibold">
@@ -544,10 +563,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <KielTechLogo className="h-5 w-5 object-contain shrink-0" />
               <span>KielTech Academy</span>
             </span>
-            <span className="text-slate-500 text-[10px]">ABET / ACM</span>
+            <span className="text-slate-500 text-[10px]">Online courses</span>
           </div>
           <p className="text-[10px] text-slate-500 truncate">
-            {course.department || 'College of Engineering & Computer Science'}
+            {course.department || 'Software development'}
           </p>
         </div>
         </div>

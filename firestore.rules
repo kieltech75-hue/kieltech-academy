@@ -11,6 +11,12 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    function isActiveStudent(userId) {
+      return !exists(/databases/$(database)/documents/users/$(userId))
+        || get(/databases/$(database)/documents/users/$(userId)).data.get('suspendedUntil', 0)
+          <= request.time.toMillis();
+    }
+
     function isAdmin() {
       return isAuthenticated()
         && (
@@ -24,9 +30,11 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId)
+        && isActiveStudent(userId)
         && request.resource.data.id == userId
         && request.resource.data.role == 'student';
       allow update: if isOwner(userId)
+        && isActiveStudent(userId)
         && request.resource.data.id == resource.data.id
         && request.resource.data.role == resource.data.role
         && request.resource.data.diff(resource.data).affectedKeys()
@@ -34,28 +42,35 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
 
       match /progress/{courseId} {
-        allow read: if isOwner(userId) || isAdmin();
-        allow create, update: if isOwner(userId)
+        allow read: if (isOwner(userId) && isActiveStudent(userId)) || isAdmin();
+        allow create, update: if isOwner(userId) && isActiveStudent(userId)
           && request.resource.data.userId == userId
           && request.resource.data.courseId == courseId;
         allow delete: if isOwner(userId);
       }
 
       match /bookmarks/{bookmarkId} {
-        allow read: if isOwner(userId);
-        allow create, update: if isOwner(userId) && request.resource.data.userId == userId;
-        allow delete: if isOwner(userId);
+        allow read: if isOwner(userId) && isActiveStudent(userId);
+        allow create, update: if isOwner(userId) && isActiveStudent(userId) && request.resource.data.userId == userId;
+        allow delete: if isOwner(userId) && isActiveStudent(userId);
       }
 
       match /results/{resultId} {
-        allow read: if isOwner(userId) || isAdmin();
-        allow create, update: if isOwner(userId) && request.resource.data.userId == userId;
-        allow delete: if isOwner(userId);
+        allow read: if (isOwner(userId) && isActiveStudent(userId)) || isAdmin();
+        allow write: if false;
+      }
+
+      match /assessmentAttempts/{attemptId} {
+        allow read, write: if false;
+
+        match /integrityEvents/{eventId} {
+          allow read, write: if false;
+        }
       }
 
       match /curriculumNotices/{updateId} {
-        allow read: if isOwner(userId);
-        allow create, update: if isOwner(userId)
+        allow read: if isOwner(userId) && isActiveStudent(userId);
+        allow create, update: if isOwner(userId) && isActiveStudent(userId)
           && request.resource.data.updateId == updateId
           && request.resource.data.seenAt is string;
         allow delete: if isOwner(userId);
@@ -80,6 +95,30 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /course_certificates/{credentialId} {
+      allow read, write: if false;
+    }
+
+    match /course_certificate_indexes/{indexId} {
+      allow read, write: if false;
+    }
+
+    match /assessment_integrity_reviews/{reviewId} {
+      allow read, write: if false;
+    }
+
+    match /project_submissions/{submissionId} {
+      allow read, write: if false;
+    }
+
+    match /live_proctor_sessions/{sessionId} {
+      allow read, write: if false;
+
+      match /signals/{signalId} {
+        allow read, write: if false;
+      }
+    }
+
     match /{path=**}/progress/{progressId} {
       allow read: if isAdmin();
     }
@@ -91,6 +130,7 @@ service cloud.firestore {
     match /academicActivity/{eventId} {
       allow read: if isAdmin();
       allow create: if isAuthenticated()
+        && isActiveStudent(request.auth.uid)
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.type in [
           'sign-in',

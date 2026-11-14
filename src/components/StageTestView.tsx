@@ -1,23 +1,34 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { CourseStage, TestResultRecord } from '../types/curriculum';
+import { AssessmentQuestion, CourseStage, TestResultRecord } from '../types/curriculum';
 import { 
   ShieldCheck, 
   AlertCircle, 
   CheckCircle2, 
   XCircle, 
-  Terminal, 
   ArrowRight, 
   Sparkles,
   Timer,
   Clock
 } from 'lucide-react';
 import { IncompleteSubmissionModal } from './IncompleteSubmissionModal';
+import { useAuth } from '../context/AuthContext';
+import { assessmentErrorMessage, startAssessment, submitAssessment } from '../lib/assessments';
+import {
+  AssessmentIntegrityNotice,
+  ASSESSMENT_INTEGRITY_NOTICE_VERSION,
+} from './AssessmentIntegrityNotice';
+import { AssessmentIntegrityPanel } from './AssessmentIntegrityPanel';
+import { useAssessmentIntegrity } from '../hooks/useAssessmentIntegrity';
+import { AssessmentProctoringSetup } from './AssessmentProctoringSetup';
+import { AutomatedAssessmentWarningDialog } from './AutomatedAssessmentWarningDialog';
+import { useAutomatedAssessmentWarnings } from '../hooks/useAutomatedAssessmentWarnings';
 
 interface StageTestViewProps {
   courseId: string;
   courseName: string;
   stage: CourseStage;
   onSubmitResult: (record: TestResultRecord) => void;
+  onAttemptLockChange: (locked: boolean) => void;
   onReturnToStage: () => void;
 }
 
@@ -26,114 +37,158 @@ export const StageTestView: React.FC<StageTestViewProps> = ({
   courseName,
   stage,
   onSubmitResult,
+  onAttemptLockChange,
   onReturnToStage,
 }) => {
   const { midStageTest } = stage;
-  const questions = midStageTest.questions;
+  const { user, setAuthModalOpen, markAccountSuspended } = useAuth();
+  const [questions, setQuestions] = useState<AssessmentQuestion[]>([]);
+  const [attemptId, setAttemptId] = useState<string | null>(null);
+  const [isStartingAttempt, setIsStartingAttempt] = useState(false);
+  const [assessmentError, setAssessmentError] = useState<string | null>(null);
+  const [attemptRequest, setAttemptRequest] = useState(0);
+  const [integrityNoticeAccepted, setIntegrityNoticeAccepted] = useState(false);
+  const [proctoringSetupComplete, setProctoringSetupComplete] = useState(false);
+  const [assessmentStarted, setAssessmentStarted] = useState(false);
+  const [proctorConnected, setProctorConnected] = useState(false);
+  const [malpracticeSubmitted, setMalpracticeSubmitted] = useState(false);
 
-  // Official Mid-Stage Test: Exactly 30 Minutes (1800s) for 30 Questions
+  // Stage assessment time limit.
   const TEST_DURATION_SECONDS = 30 * 60;
   const [timeLeft, setTimeLeft] = useState<number>(TEST_DURATION_SECONDS);
+  const [attemptExpiresAt, setAttemptExpiresAt] = useState<number | null>(null);
   const [isTimeUp, setIsTimeUp] = useState<boolean>(false);
 
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
-  const [codeAnswers, setCodeAnswers] = useState<Record<string, string>>(() => {
-    const initial: Record<string, string> = {};
-    questions.forEach((q) => {
-      if (q.type === 'coding' && q.starterCode) {
-        initial[q.id] = q.starterCode;
-      }
-    });
-    return initial;
-  });
-
   const [submittedResult, setSubmittedResult] = useState<TestResultRecord | null>(null);
   const [isSubmitConfirmationOpen, setIsSubmitConfirmationOpen] = useState(false);
+  const { track: trackIntegrityEvent, flush: flushIntegrityEvents, syncError: integritySyncError, isOnline } = useAssessmentIntegrity(
+    user,
+    submittedResult || malpracticeSubmitted || !assessmentStarted ? null : attemptId,
+  );
+  const automatedWarnings = useAutomatedAssessmentWarnings(user, attemptId, assessmentStarted, (suspendedUntil) => {
+    setMalpracticeSubmitted(true);
+    setAssessmentStarted(false);
+    setProctorConnected(false);
+    onAttemptLockChange(false);
+    if (suspendedUntil) markAccountSuspended(suspendedUntil);
+  });
   const submissionStartedRef = useRef(false);
+  const autoSubmitTriggeredRef = useRef(false);
+  const serverClockOffsetRef = useRef(0);
 
   // References to access up-to-date state inside the timer callback
   const selectedAnswersRef = useRef(selectedAnswers);
   selectedAnswersRef.current = selectedAnswers;
-  const codeAnswersRef = useRef(codeAnswers);
-  codeAnswersRef.current = codeAnswers;
   const submittedResultRef = useRef(submittedResult);
   submittedResultRef.current = submittedResult;
 
-  const handleSubmit = (autoSubmittedDueToTime = false) => {
-    if (submittedResultRef.current || submissionStartedRef.current) return;
-    submissionStartedRef.current = true;
-    setIsSubmitConfirmationOpen(false);
+  useEffect(() => {
+    let isCurrent = true;
+    const beginAttempt = async () => {
+      if (!integrityNoticeAccepted || !proctoringSetupComplete) {
+        setIsStartingAttempt(false);
+        return;
+      }
+      if (!user) {
+        setIsStartingAttempt(false);
+        setAssessmentError('Sign in before taking an assessment. Your result will be scored and saved by the assessment service.');
+        setAuthModalOpen(true);
+        return;
+      }
 
-    let correctCount = 0;
-    const currentSelections = selectedAnswersRef.current;
-    const currentCode = codeAnswersRef.current;
-
-    const userAnswers = questions.map((q) => {
-      const selected = currentSelections[q.id];
-      const isCorrect = selected === q.correctIndex;
-      if (isCorrect) correctCount++;
-
-      return {
-        questionId: q.id,
-        selectedOption: selected ?? -1,
-        isCorrect: Boolean(isCorrect),
-        codeAnswer: currentCode[q.id],
-      };
-    });
-
-    const percentage = Math.round((correctCount / questions.length) * 100);
-    const passed = percentage >= 70;
-
-    const record: TestResultRecord = {
-      id: `test-${Date.now()}`,
-      courseId,
-      courseName,
-      stageId: stage.id,
-      stageTitle: stage.title,
-      type: 'stage_test',
-      score: correctCount,
-      totalQuestions: questions.length,
-      percentage,
-      passed,
-      timestamp: Date.now(),
-      userAnswers,
+      setIsStartingAttempt(true);
+      setAssessmentError(null);
+      onAttemptLockChange(true);
+      try {
+        const attempt = await startAssessment(
+          user,
+          courseId,
+          'stage_test',
+          ASSESSMENT_INTEGRITY_NOTICE_VERSION,
+          'monitored',
+          stage.id,
+        );
+        if (!isCurrent) return;
+        autoSubmitTriggeredRef.current = false;
+        serverClockOffsetRef.current = attempt.serverTime - Date.now();
+        setAssessmentStarted(false);
+        setProctorConnected(false);
+        setAttemptExpiresAt(null);
+        setQuestions(attempt.questions);
+        setAttemptId(attempt.attemptId);
+      } catch (error) {
+        console.error('Could not start the verified stage assessment:', error);
+        if (isCurrent) {
+          onAttemptLockChange(false);
+          setAssessmentError(assessmentErrorMessage(error, 'The assessment could not be started.'));
+          setProctoringSetupComplete(false);
+        }
+      } finally {
+        if (isCurrent) setIsStartingAttempt(false);
+      }
     };
 
+    void beginAttempt();
+    return () => {
+      isCurrent = false;
+    };
+  }, [user, courseId, stage.id, attemptRequest, integrityNoticeAccepted, proctoringSetupComplete, onAttemptLockChange, setAuthModalOpen]);
+
+  const handleSubmit = async (autoSubmittedDueToTime = false) => {
+    if (submittedResultRef.current || malpracticeSubmitted || submissionStartedRef.current
+      || !assessmentStarted || !proctorConnected || !attemptId || !user) return;
+    submissionStartedRef.current = true;
+    setIsSubmitConfirmationOpen(false);
+    const currentSelections = selectedAnswersRef.current;
     if (autoSubmittedDueToTime) {
       setIsTimeUp(true);
     }
 
-    setSubmittedResult(record);
-    onSubmitResult(record);
+    try {
+      await flushIntegrityEvents();
+      const record = await submitAssessment(user, attemptId, questions.map((question) => ({
+        questionId: question.id,
+        selectedOption: currentSelections[question.id] ?? -1,
+      })));
+      setAssessmentError(null);
+      setSubmittedResult(record);
+      onAttemptLockChange(false);
+      onSubmitResult(record);
+    } catch (error) {
+      console.error('Could not submit the verified stage assessment:', error);
+      setAssessmentError(assessmentErrorMessage(error, 'The assessment could not be submitted.'));
+      submissionStartedRef.current = false;
+    }
   };
 
   // Countdown timer effect
   useEffect(() => {
-    if (submittedResult) return;
+    if (submittedResult || malpracticeSubmitted || !assessmentStarted || !attemptId || attemptExpiresAt === null) return;
 
-    const interval = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          handleSubmit(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
+    const updateRemainingTime = () => {
+      const remaining = Math.max(0, Math.ceil(
+        (attemptExpiresAt - (Date.now() + serverClockOffsetRef.current)) / 1000,
+      ));
+      setTimeLeft(remaining);
+      if (remaining === 0 && proctorConnected && !autoSubmitTriggeredRef.current) {
+        autoSubmitTriggeredRef.current = true;
+        handleSubmit(true);
+      }
+    };
+    updateRemainingTime();
+    const interval = setInterval(updateRemainingTime, 1000);
     return () => clearInterval(interval);
-  }, [submittedResult]);
+  }, [attemptExpiresAt, submittedResult, attemptId, assessmentStarted, malpracticeSubmitted, proctorConnected]);
 
   const handleSelectOption = (questionId: string, optionIndex: number) => {
-    if (submittedResult || isTimeUp) return; // Prevent changing after submission or timeout
+    if (submittedResult || malpracticeSubmitted || !proctorConnected || isTimeUp) return;
     setSelectedAnswers((prev) => ({ ...prev, [questionId]: optionIndex }));
+    trackIntegrityEvent('answer_changed');
   };
 
   const unansweredQuestionNumbers = questions.reduce<number[]>((unanswered, question, index) => {
-    const hasAnswer = question.type === 'coding'
-      ? Boolean(codeAnswers[question.id]?.trim() && codeAnswers[question.id] !== question.starterCode)
-      : selectedAnswers[question.id] !== undefined;
+    const hasAnswer = selectedAnswers[question.id] !== undefined;
     if (!hasAnswer) unanswered.push(index + 1);
     return unanswered;
   }, []);
@@ -146,6 +201,23 @@ export const StageTestView: React.FC<StageTestViewProps> = ({
     handleSubmit();
   };
 
+  const handleRestartAttempt = () => {
+    submissionStartedRef.current = false;
+    autoSubmitTriggeredRef.current = false;
+    setSelectedAnswers({});
+    setIsTimeUp(false);
+    setSubmittedResult(null);
+    setAssessmentStarted(false);
+    setProctorConnected(false);
+    setMalpracticeSubmitted(false);
+    setAttemptId(null);
+    setAttemptExpiresAt(null);
+    setQuestions([]);
+    setTimeLeft(TEST_DURATION_SECONDS);
+    setProctoringSetupComplete(false);
+    setAttemptRequest((count) => count + 1);
+  };
+
   // Formatting minutes and seconds
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
@@ -156,6 +228,72 @@ export const StageTestView: React.FC<StageTestViewProps> = ({
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-16">
+      {!assessmentStarted && (
+        <AssessmentIntegrityNotice
+          accepted={integrityNoticeAccepted}
+          onAccept={() => {
+            setIntegrityNoticeAccepted(true);
+            if (!user) {
+              setAssessmentError('Sign in before taking an assessment. Your result will be scored and saved by the assessment service.');
+              setAuthModalOpen(true);
+            }
+          }}
+          starting={isStartingAttempt}
+        />
+      )}
+      {integrityNoticeAccepted && user && !submittedResult && !malpracticeSubmitted && (
+        <AssessmentProctoringSetup
+          attemptActive={Boolean(attemptId && !submittedResult && !malpracticeSubmitted)}
+          attemptId={attemptId}
+          assessmentStarted={assessmentStarted}
+          starting={isStartingAttempt}
+          onStart={() => {
+            setAssessmentError(null);
+            setProctoringSetupComplete(true);
+          }}
+          onAssessmentStarted={(expiresAt, serverTime, startedQuestions) => {
+            serverClockOffsetRef.current = serverTime - Date.now();
+            setAttemptExpiresAt(expiresAt);
+            setTimeLeft(Math.max(0, Math.ceil((expiresAt - serverTime) / 1000)));
+            setQuestions(startedQuestions);
+            setAssessmentStarted(true);
+          }}
+          onMalpracticeSubmitted={(suspendedUntil) => {
+            setMalpracticeSubmitted(true);
+            setAssessmentStarted(false);
+            setProctorConnected(false);
+            onAttemptLockChange(false);
+            if (suspendedUntil) markAccountSuspended(suspendedUntil);
+          }}
+          onAutomatedWarning={automatedWarnings.reportWarning}
+          onMonitoringStateChange={setProctorConnected}
+          trackEvent={trackIntegrityEvent}
+        />
+      )}
+      <AutomatedAssessmentWarningDialog
+        warning={automatedWarnings.warning}
+        onDismiss={automatedWarnings.dismissWarning}
+        onRetry={automatedWarnings.retryWarning}
+      />
+      {integritySyncError && <p className="rounded-lg border border-amber-500/30 bg-amber-950/20 p-3 text-xs text-amber-100" role="status">{integritySyncError}</p>}
+      {(submittedResult || malpracticeSubmitted) && user && attemptId && (
+        <AssessmentIntegrityPanel user={user} attemptId={attemptId} />
+      )}
+      {malpracticeSubmitted && (
+        <section className="space-y-3 rounded-xl border border-rose-500/40 bg-rose-950/30 p-5" role="alert">
+          <h2 className="text-lg font-bold text-rose-100">Assessment submitted and tagged for malpractice</h2>
+          <p className="text-sm leading-6 text-rose-100">
+            Four assessment warnings were recorded. This attempt receives no score, grade, or GP credit. A rewrite of this same assessment is required.
+          </p>
+          <button
+            className="rounded-lg bg-rose-300 px-4 py-2 text-sm font-bold text-slate-950"
+            onClick={handleRestartAttempt}
+            type="button"
+          >
+            Start required rewrite
+          </button>
+        </section>
+      )}
       {/* Test Header Notice with Live Countdown Timer */}
       <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-6 backdrop-blur-md">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -166,19 +304,19 @@ export const StageTestView: React.FC<StageTestViewProps> = ({
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">
-                  Active Assessment Environment · {stage.stageNumber}
+                  Server-scored stage assessment · {stage.stageNumber}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 border border-slate-700 px-2 py-0.5 text-[10px] font-mono text-slate-300">
                   <Clock className="h-3 w-3 text-amber-400" />
-                  <span>30-Minute Timed Test (30 Questions)</span>
+                  <span>30-minute timed assessment</span>
                 </span>
               </div>
-              <h1 className="text-2xl font-extrabold text-white">{midStageTest.testTitle}</h1>
+              <h1 className="text-2xl font-extrabold text-white">{courseName}: {midStageTest.testTitle}</h1>
               <p className="text-sm text-slate-300">
-                {midStageTest.instructions}
+                {midStageTest.instructions} Your answers are scored and saved by the assessment service.
               </p>
               <p className="text-xs text-amber-300 font-medium pt-1">
-                🔒 Stage teachings are locked. The test will auto-submit when the countdown reaches 00:00.
+                Your attempt expires when the countdown reaches 00:00.
               </p>
             </div>
           </div>
@@ -209,16 +347,26 @@ export const StageTestView: React.FC<StageTestViewProps> = ({
               />
               <div className="text-right">
                 <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                  {submittedResult ? 'Status' : isCritical ? 'Time Warning!' : 'Time Remaining'}
+                  {submittedResult || malpracticeSubmitted
+                    ? 'Status'
+                    : !assessmentStarted
+                      ? 'Proctor required'
+                      : isCritical
+                        ? 'Time Warning!'
+                        : 'Time Remaining'}
                 </div>
                 <div className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums">
-                  {submittedResult ? 'Finished' : formattedTime}
+                  {submittedResult || malpracticeSubmitted
+                    ? 'Finished'
+                    : assessmentStarted
+                      ? formattedTime
+                      : 'Waiting'}
                 </div>
               </div>
             </div>
             {!submittedResult && (
               <span className="text-[11px] text-amber-300/80 font-mono mt-1">
-                Allocated: 30 min (30 Questions)
+                Allocated: 30 min ({questions.length} questions)
               </span>
             )}
           </div>
@@ -230,8 +378,18 @@ export const StageTestView: React.FC<StageTestViewProps> = ({
         <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-4 text-xs text-rose-200 flex items-center gap-3">
           <AlertCircle className="h-5 w-5 text-rose-400 shrink-0" />
           <span>
-            <strong>Time has expired!</strong> Your responses have been automatically submitted and evaluated by the system.
+            <strong>Time has expired!</strong> Your selected answers are being submitted for server scoring. If submission fails, use the retry controls below.
           </span>
+        </div>
+      )}
+      {!isOnline && attemptId && !submittedResult && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-4 text-xs text-amber-100" role="alert" aria-live="assertive">
+          Network connection lost. The server-set exam deadline continues to run, and answer changes are not saved until you submit. Keep this page open; live monitoring and submission require a working connection.
+        </div>
+      )}
+      {assessmentStarted && !proctorConnected && !malpracticeSubmitted && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-4 text-sm text-amber-100" role="alert">
+          Live monitoring is interrupted. Questions are locked until the assigned proctor reconnects. The exam deadline continues to run.
         </div>
       )}
 
@@ -285,12 +443,46 @@ export const StageTestView: React.FC<StageTestViewProps> = ({
         </div>
       )}
 
+      {isStartingAttempt && (
+        <div className="rounded-xl border border-slate-700 bg-slate-900 p-5 text-sm text-slate-300" role="status">
+          Starting a server-scored assessment…
+        </div>
+      )}
+      {assessmentError && (
+        <div className="flex items-start gap-3 rounded-xl border border-rose-500/30 bg-rose-950/30 p-4 text-sm text-rose-200" role="alert">
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+          <div className="flex-1">
+            <p>{assessmentError}</p>
+            {!isStartingAttempt && user && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {attemptId && (
+                  <button
+                    className="rounded-lg border border-rose-400/30 px-3 py-1.5 text-xs font-semibold hover:bg-rose-900/50"
+                    onClick={() => handleSubmit(isTimeUp)}
+                    type="button"
+                  >
+                    Retry submission
+                  </button>
+                )}
+                <button
+                  className="rounded-lg border border-rose-400/30 px-3 py-1.5 text-xs font-semibold hover:bg-rose-900/50"
+                  onClick={handleRestartAttempt}
+                  type="button"
+                >
+                  {attemptId ? 'Start a new attempt' : 'Try again'}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Questions list */}
-      <div className="space-y-6">
+      {assessmentStarted && proctorConnected && !malpracticeSubmitted && <div className="space-y-6">
         {questions.map((q, qIndex) => {
           const userAnswer = selectedAnswers[q.id];
           const isSubmitted = !!submittedResult;
-          const isCorrect = isSubmitted && userAnswer === q.correctIndex;
+          const isCorrect = !!submittedResult?.userAnswers.find((answer) => answer.questionId === q.id)?.isCorrect;
 
           return (
             <div
@@ -330,31 +522,13 @@ export const StageTestView: React.FC<StageTestViewProps> = ({
 
               <h3 className="text-lg font-bold text-white mb-3 leading-snug">{q.question}</h3>
 
-              {/* Optional Coding sandbox if question is code-based */}
-              {q.type === 'coding' && (
-                <div className="mb-4 rounded-xl border border-slate-700 bg-slate-950 overflow-hidden font-mono text-xs">
-                  <div className="flex items-center justify-between bg-slate-800/80 px-4 py-2 border-b border-slate-700 text-slate-300">
-                    <span className="flex items-center gap-1.5">
-                      <Terminal className="h-3.5 w-3.5 text-amber-400" />
-                      <span>Code Workspace</span>
-                    </span>
-                    {q.hint && <span className="text-slate-400 text-[11px]">Hint: {q.hint}</span>}
-                  </div>
-                  <textarea
-                    rows={5}
-                    value={codeAnswers[q.id] || ''}
-                    disabled={isSubmitted}
-                    onChange={(e) => setCodeAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
-                    className="w-full p-4 bg-transparent text-emerald-300 focus:outline-none resize-y font-mono"
-                  />
-                </div>
-              )}
-
               {/* Options selection */}
               <div className="space-y-2.5">
                 {q.options?.map((opt, optIndex) => {
                   const isSelected = userAnswer === optIndex;
-                  const isRightAnswer = q.correctIndex === optIndex;
+                  const isRightAnswer = isSubmitted
+                    && submittedResult?.userAnswers.find((answer) => answer.questionId === q.id)?.selectedOption === optIndex
+                    && isCorrect;
 
                   let optionStyles = 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700 hover:bg-slate-800/50';
 
@@ -373,7 +547,7 @@ export const StageTestView: React.FC<StageTestViewProps> = ({
                   return (
                     <button
                       key={optIndex}
-                      disabled={isSubmitted}
+                      disabled={isSubmitted || !proctorConnected}
                       onClick={() => handleSelectOption(q.id, optIndex)}
                       className={`w-full flex items-start gap-3 p-3.5 rounded-xl border text-left text-sm transition-all ${optionStyles}`}
                     >
@@ -386,11 +560,6 @@ export const StageTestView: React.FC<StageTestViewProps> = ({
                       </span>
                       <div className="flex-1">
                         <div>{opt.text}</div>
-                        {isSubmitted && (isRightAnswer || isSelected) && (
-                          <div className="text-xs text-slate-400 mt-1 pt-1 border-t border-slate-800/80">
-                            {opt.explanation}
-                          </div>
-                        )}
                       </div>
                     </button>
                   );
@@ -399,17 +568,17 @@ export const StageTestView: React.FC<StageTestViewProps> = ({
             </div>
           );
         })}
-      </div>
+      </div>}
 
       {/* Submit footer */}
-      {!submittedResult && (
+      {!submittedResult && assessmentStarted && proctorConnected && !malpracticeSubmitted && (
         <div className="flex items-center justify-between p-6 rounded-2xl border border-slate-800 bg-slate-900/90 shadow-xl">
           <div className="text-xs text-slate-400">
             {questions.length - unansweredQuestionNumbers.length} of {questions.length} questions answered
           </div>
           <button
             onClick={requestSubmit}
-            disabled={isTimeUp || submissionStartedRef.current}
+            disabled={isTimeUp || submissionStartedRef.current || !proctorConnected}
             className="flex items-center gap-2 rounded-xl bg-amber-400 px-8 py-3.5 text-sm font-bold text-slate-950 shadow-md shadow-amber-500/20 transition-all hover:bg-amber-300 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
           >
             <span>Submit Test for Evaluation</span>

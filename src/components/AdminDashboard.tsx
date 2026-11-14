@@ -13,6 +13,7 @@ import {
   Award,
   BookOpen,
   ClipboardCheck,
+  FolderKanban,
   GraduationCap,
   ShieldCheck,
   Users,
@@ -21,12 +22,12 @@ import { db } from '../lib/firebase';
 import type { AcademicActivityEvent } from '../types/adminActivity';
 import type { TestResultRecord } from '../types/curriculum';
 import type { StudentProfile } from '../context/AuthContext';
+import { ProjectReviewsPanel } from './ProjectReviewsPanel';
+import { AssessmentIntegrityReviewsPanel } from './AssessmentIntegrityReviewsPanel';
 
 interface AdminDashboardProps {
   adminId: string;
-  onOpenCurriculumReview: () => void;
   isOwner?: boolean;
-  onManageAdmins?: () => void;
 }
 
 interface AdminCourseProgress {
@@ -44,13 +45,15 @@ interface AdminResult extends TestResultRecord {
   userId: string;
 }
 
-type DashboardTab = 'overview' | 'students' | 'progress' | 'assessments' | 'activity';
+type DashboardTab = 'overview' | 'students' | 'progress' | 'assessments' | 'integrity' | 'projects' | 'activity';
 
 const tabs: Array<{ id: DashboardTab; label: string; icon: React.ReactNode }> = [
   { id: 'overview', label: 'Overview', icon: <Activity className="h-4 w-4" /> },
   { id: 'students', label: 'Students', icon: <Users className="h-4 w-4" /> },
   { id: 'progress', label: 'Course progress', icon: <BookOpen className="h-4 w-4" /> },
   { id: 'assessments', label: 'Assessments', icon: <Award className="h-4 w-4" /> },
+  { id: 'integrity', label: 'Integrity reviews', icon: <ShieldCheck className="h-4 w-4" /> },
+  { id: 'projects', label: 'Project reviews', icon: <FolderKanban className="h-4 w-4" /> },
   { id: 'activity', label: 'Activity', icon: <ClipboardCheck className="h-4 w-4" /> },
 ];
 
@@ -74,9 +77,9 @@ function eventDescription(event: AcademicActivityEvent): string {
     case 'course-selected': return `Selected ${event.courseName || event.courseId || 'a course'}`;
     case 'stage-viewed': return `Opened Stage ${event.stageId ?? ''} of ${event.courseName || event.courseId || 'a course'}`;
     case 'stage-test-started': return `Started a stage assessment · Stage ${event.stageId ?? ''}`;
-    case 'degree-defense-started': return `Started the degree defense · Stage ${event.stageId ?? ''}`;
+    case 'degree-defense-started': return `Started the course final exam · Stage ${event.stageId ?? ''}`;
     case 'assessment-submitted':
-      return `Submitted ${event.assessmentType === 'stage_test' ? 'a stage assessment' : 'a degree defense'} · ${event.score ?? 0}/${event.totalQuestions ?? 0} (${event.percentage ?? 0}%) · ${event.passed ? 'passed' : 'not passed'}`;
+      return `Submitted ${event.assessmentType === 'stage_test' ? 'a stage assessment' : 'the course final exam'} · ${event.score ?? 0}/${event.totalQuestions ?? 0} (${event.percentage ?? 0}%) · ${event.passed ? 'passed' : 'not passed'}`;
     case 'lesson-bookmarked': return `Bookmarked ${event.lessonTitle || 'a lesson'}`;
     case 'lesson-unbookmarked': return `Removed bookmark for ${event.lessonTitle || 'a lesson'}`;
   }
@@ -84,9 +87,7 @@ function eventDescription(event: AcademicActivityEvent): string {
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   adminId,
-  onOpenCurriculumReview,
   isOwner = false,
-  onManageAdmins,
 }) => {
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
   const [students, setStudents] = useState<StudentProfile[]>([]);
@@ -219,26 +220,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </p>
           <p className="mt-2 text-xs text-slate-500">Administrator account: {adminId}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {isOwner && onManageAdmins && (
-            <button
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 py-3 text-sm font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/20"
-              onClick={onManageAdmins}
-              type="button"
-            >
-              <ShieldCheck className="h-4 w-4" />
-              Manage admins
-            </button>
-          )}
-          <button
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-200 transition-colors hover:bg-amber-500/20"
-            onClick={onOpenCurriculumReview}
-            type="button"
-          >
-            <GraduationCap className="h-4 w-4" />
-            Curriculum review
-          </button>
-        </div>
       </header>
 
       {failureMessages.length > 0 && (
@@ -298,7 +279,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="grid gap-5 lg:grid-cols-2">
             <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
               <h2 className="font-semibold text-white">Latest student activity</h2>
-              <RecentActivity events={activity.slice(0, 8)} studentsById={studentsById} />
+              <div className="max-h-80 overflow-y-auto overscroll-contain pr-2">
+                <RecentActivity events={activity.slice(0, 8)} studentsById={studentsById} />
+              </div>
               <button className="mt-3 text-sm font-medium text-amber-300 hover:text-amber-200" onClick={() => setActiveTab('activity')} type="button">
                 View activity timeline
               </button>
@@ -330,22 +313,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             />
           </div>
           <div className="overflow-x-auto rounded-xl border border-slate-800">
-            <table className="w-full min-w-[680px] text-left text-sm">
+            <table className="w-full min-w-[780px] text-left text-sm">
               <thead className="bg-slate-900 text-xs uppercase text-slate-400">
-                <tr><th className="px-4 py-3">Student</th><th className="px-4 py-3">Student ID</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Current course</th><th className="px-4 py-3">Joined</th></tr>
+                <tr><th className="px-4 py-3">Student</th><th className="px-4 py-3">Student ID</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Current course</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Account status</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-800 bg-slate-950/50">
                 {filteredStudents.map((student) => (
                   <tr key={student.id}>
-                    <td className="px-4 py-3"><span className="block font-medium text-white">{student.displayName || 'Student'}</span><span className="text-xs text-slate-400">{student.email}</span></td>
+                    <td className="px-4 py-3">
+                      <span className={`block font-medium text-white ${student.suspendedUntil && student.suspendedUntil > Date.now() ? 'line-through decoration-rose-400 decoration-2' : ''}`}>
+                        {student.displayName || 'Student'}
+                      </span>
+                      <span className={`text-xs text-slate-400 ${student.suspendedUntil && student.suspendedUntil > Date.now() ? 'line-through decoration-rose-400 decoration-2' : ''}`}>
+                        {student.email}
+                      </span>
+                    </td>
                     <td className="px-4 py-3 font-mono text-xs text-amber-200">{student.studentId || '—'}</td>
                     <td className="px-4 py-3 text-xs capitalize text-slate-300">{student.role || 'student'}</td>
                     <td className="px-4 py-3 text-slate-300">{student.currentCourseId || 'Not selected'}</td>
                     <td className="px-4 py-3 text-xs text-slate-400">{formatDate(student.createdAt)}</td>
+                    <td className="px-4 py-3 text-xs">
+                      {student.suspendedUntil && student.suspendedUntil > Date.now()
+                        ? <span className="font-semibold text-rose-300">Suspended — return {formatDate(student.suspendedUntil)}</span>
+                        : <span className="text-emerald-300">Active</span>}
+                    </td>
                   </tr>
                 ))}
                 {!loading && filteredStudents.length === 0 && (
-                  <tr><td className="px-4 py-8 text-center text-slate-400" colSpan={5}>No student accounts match this search.</td></tr>
+                  <tr><td className="px-4 py-8 text-center text-slate-400" colSpan={6}>No student accounts match this search.</td></tr>
                 )}
               </tbody>
             </table>
@@ -362,7 +357,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="overflow-x-auto rounded-xl border border-slate-800">
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead className="bg-slate-900 text-xs uppercase text-slate-400">
-                <tr><th className="px-4 py-3">Student</th><th className="px-4 py-3">Course</th><th className="px-4 py-3">Current stage</th><th className="px-4 py-3">Stages completed</th><th className="px-4 py-3">Degree defense</th><th className="px-4 py-3">Last updated</th></tr>
+                <tr><th className="px-4 py-3">Student</th><th className="px-4 py-3">Course</th><th className="px-4 py-3">Current stage</th><th className="px-4 py-3">Stages completed</th><th className="px-4 py-3">Final exam</th><th className="px-4 py-3">Last updated</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-800 bg-slate-950/50">
                 {progress.map((record) => (
@@ -393,6 +388,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <ResultTable results={results} studentsById={studentsById} />
         </section>
       )}
+      {activeTab === 'integrity' && <AssessmentIntegrityReviewsPanel />}
+      {activeTab === 'projects' && <ProjectReviewsPanel />}
 
       {activeTab === 'activity' && (
         <section className="space-y-4">
@@ -462,7 +459,7 @@ function ResultTable({
           {results.map((result) => (
             <tr key={result.id}>
               <td className="px-4 py-3"><span className="block text-white">{studentsById.get(result.userId)?.displayName || result.userId}</span><span className="text-xs text-slate-500">{studentsById.get(result.userId)?.email}</span></td>
-              <td className="px-4 py-3 text-slate-300">{result.type === 'stage_test' ? `Stage ${result.stageId ?? '—'} test` : 'Degree defense'}</td>
+              <td className="px-4 py-3 text-slate-300">{result.type === 'stage_test' ? `Stage ${result.stageId ?? '—'} test` : 'Final exam'}</td>
               <td className="px-4 py-3 text-slate-300">{result.courseName}</td>
               <td className="px-4 py-3 font-mono text-slate-200">{result.score}/{result.totalQuestions} · {result.percentage}%</td>
               <td className={`px-4 py-3 text-xs font-semibold ${result.passed ? 'text-emerald-300' : 'text-rose-300'}`}>{result.passed ? 'Passed' : 'Not passed'}</td>
