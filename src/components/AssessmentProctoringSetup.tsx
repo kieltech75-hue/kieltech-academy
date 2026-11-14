@@ -28,6 +28,11 @@ type DevicePermissionState = PermissionState | 'unavailable';
 type GazeModelStatus = 'inactive' | 'loading' | 'ready' | 'error';
 type SpeechModelStatus = 'inactive' | 'loading' | 'ready' | 'error';
 
+interface PreferredTabDisplayMediaOptions extends DisplayMediaStreamOptions {
+  preferCurrentTab: boolean;
+  selfBrowserSurface: 'include';
+}
+
 function stopTracks(stream: MediaStream | null): void {
   stream?.getTracks().forEach((track) => track.stop());
 }
@@ -670,7 +675,13 @@ export const AssessmentProctoringSetup: React.FC<AssessmentProctoringSetupProps>
     if (screenChecking) return;
     setScreenChecking(true);
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const options: PreferredTabDisplayMediaOptions = {
+        video: { displaySurface: 'browser' },
+        audio: false,
+        preferCurrentTab: true,
+        selfBrowserSurface: 'include',
+      };
+      const stream = await navigator.mediaDevices.getDisplayMedia(options);
       if (!stream.getVideoTracks().some((track) => track.readyState === 'live')) {
         stopTracks(stream);
         throw new Error('Screen sharing did not provide an active display. Select a screen and retry.');
@@ -910,7 +921,7 @@ export const AssessmentProctoringSetup: React.FC<AssessmentProctoringSetupProps>
           {cameraReady && microphoneReady && detectedFaces === 1 ? <CheckCircle2 className="h-4 w-4 text-emerald-300" /> : <span>Check</span>}
         </button>
         <button className="flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-3 text-left text-xs text-slate-200 hover:border-indigo-400" disabled={starting || screenChecking} onClick={() => void shareScreen()} type="button">
-          <span className="flex items-center gap-2"><Monitor className="h-4 w-4" /> Share screen</span>
+          <span className="flex items-center gap-2"><Monitor className="h-4 w-4" /> Share current tab</span>
           {screenReady ? <CheckCircle2 className="h-4 w-4 text-emerald-300" /> : <span>Select</span>}
         </button>
         <div className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-3 text-xs text-slate-300">
