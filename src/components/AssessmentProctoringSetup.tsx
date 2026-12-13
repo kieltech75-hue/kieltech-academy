@@ -269,19 +269,18 @@ export const AssessmentProctoringSetup: React.FC<AssessmentProctoringSetupProps>
     setError(null);
     const initializeDetector = async () => {
       try {
-        const files = await FilesetResolver.forVisionTasks(
-          `${import.meta.env.BASE_URL}mediapipe/wasm`,
-          true,
-        );
-        detector = await FaceLandmarker.createFromOptions(files, {
+        const wasmBasePath = `${import.meta.env.BASE_URL}mediapipe/wasm`;
+        const modelOptions = {
           baseOptions: {
             modelAssetPath: `${import.meta.env.BASE_URL}models/face_landmarker.task`,
-            delegate: 'CPU',
+            delegate: 'CPU' as const,
           },
-          runningMode: 'VIDEO',
+          runningMode: 'VIDEO' as const,
           numFaces: 3,
           outputFaceBlendshapes: true,
-        });
+        };
+        const files = await FilesetResolver.forVisionTasks(wasmBasePath);
+        detector = await FaceLandmarker.createFromOptions(files, modelOptions);
         if (!active) {
           detector.close();
           return;
@@ -293,7 +292,7 @@ export const AssessmentProctoringSetup: React.FC<AssessmentProctoringSetupProps>
         if (!active) return;
         setGazeModelStatus('error');
         setDetectedFaces(null);
-        setError('Local camera gaze detection could not start. Check your connection, then retry the camera and microphone check.');
+        setError('Camera gaze detection could not load its face model. Check your connection and reload this page, then retry the camera check.');
       }
     };
     void initializeDetector();
