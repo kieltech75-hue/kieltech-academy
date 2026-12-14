@@ -192,12 +192,26 @@ export const AssessmentProctoringSetup: React.FC<AssessmentProctoringSetupProps>
   }, [attemptActive]);
 
   useEffect(() => {
-    if (cameraPreviewRef.current) cameraPreviewRef.current.srcObject = cameraStream;
-  }, [cameraStream]);
+    const preview = cameraPreviewRef.current;
+    if (!preview || !cameraStream) return;
+    if (preview.srcObject !== cameraStream) preview.srcObject = cameraStream;
+    void preview.play().catch((previewError: unknown) => {
+      if (previewError instanceof DOMException && previewError.name === 'AbortError') return;
+      console.error('Could not start the local camera preview:', previewError);
+      setError('The camera is active but its preview could not start. Close other camera apps, then restart the camera check.');
+    });
+  }, [attemptActive, cameraStream]);
 
   useEffect(() => {
-    if (screenPreviewRef.current) screenPreviewRef.current.srcObject = screenStream;
-  }, [screenStream]);
+    const preview = screenPreviewRef.current;
+    if (!preview || !screenStream) return;
+    if (preview.srcObject !== screenStream) preview.srcObject = screenStream;
+    void preview.play().catch((previewError: unknown) => {
+      if (previewError instanceof DOMException && previewError.name === 'AbortError') return;
+      console.error('Could not start the local screen preview:', previewError);
+      setError('Screen sharing is active but its preview could not start. Resume screen sharing and retry.');
+    });
+  }, [attemptActive, screenStream]);
 
   useEffect(() => {
     if (!cameraStream || !navigator.permissions?.query) return undefined;
